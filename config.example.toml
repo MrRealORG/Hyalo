@@ -1,0 +1,52 @@
+# %APPDATA%\Hyalo\config.toml  (created automatically on first run)
+# Easier: left-click the Hyalo tray icon to open the settings window. Hand edits are picked up live.
+# Values below are the v0.6 defaults (the "Gallery Dark" Explorer look).
+
+enabled = true
+# blur | acrylic | mica | mica_alt   (mica / mica_alt: Windows 11 only; Windows 10 uses blur instead)
+mode = "blur"
+# Cheapest effect: plain transparency + tint, no blur. Overrides mode.
+lite = false
+# "auto" (deep slate in dark mode, soft white in light mode) or "#RRGGBB"
+tint = "#1A1826"
+# Tint strength 0-100 (acrylic keeps a small minimum so 0 still looks right)
+opacity = 66
+# See-through content area (file list etc.). Needs glass_text.
+clear_backgrounds = true
+glass_text = true
+# Per-part see-through switches (used while clear_backgrounds is on)
+clear_navpane = true
+clear_ribbon = true
+clear_statusbar = true
+clear_address = true
+# Windows 10, experimental: glass ribbon tab strip (the caption band shrinks to the caption buttons)
+glass_titlebar = false
+# Soft shadow under text on glass; "auto" tint never thinner than 30%, Lite never thinner than 50%
+readability = true
+run_at_startup = false
+# Use Lite mode while on battery power
+pause_on_battery = false
+# Accent colour of the settings window, Explorer selection pills, the widgets and the dock
+accent = "#4C8DFF"
+# Widgets use the Explorer material, tint strength and accent
+widgets_follow_glass = true
+reduce_motion = false
+
+# --- v0.6 Explorer look -------------------------------------------------------------------
+# gallery | clear | frost | custom (any hand change makes it "custom")
+explorer_style = "gallery"
+# Windows 10: title strip, ribbon and address row painted in the tint colour (one toolbar band)
+band_solid = true
+# Selected / hovered files and folders drawn as rounded accent pills
+pill_selection = true
+# Darker shade over the navigation pane, 0-60 %
+nav_shade = 14
+# Strength of the readability text shadow, 0-100 %
+text_shadow = 60
+# New folder windows open with the ribbon collapsed (Windows' own Ctrl+F1 setting; restored when off)
+collapse_ribbon = true
+# Settings -> Themes: gallery | clear | frost | midnight | custom
+theme = "gallery"
+
+# Desktop widgets are configured in %APPDATA%\Hyalo\widgets.toml, the dock in
+# %APPDATA%\Hyalo\dock.toml (both also from the settings window).

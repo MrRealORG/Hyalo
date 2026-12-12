@@ -1,0 +1,28 @@
+[package]
+name = "hyalo-ui"
+description = "Hyalo settings UI: a tiny immediate-mode UI drawn on the CPU (tiny-skia + fontdue). Platform independent; the Windows window lives in the daemon."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# Only the Linux screenshot tool needs PNG output.
+png = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
+# png-format: gallery thumbnails rendered by hyalo-widgets.exe --gallery are PNG files
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
+fontdue = { version = "0.9", default-features = false, features = ["std"] }
+
+[[example]]
+name = "preview"
+required-features = ["png"]
+
+[[example]]
+name = "explorer_concept"
+required-features = ["png"]

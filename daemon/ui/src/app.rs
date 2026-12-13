@@ -1825,6 +1825,87 @@ impl App {
         ui.cv.stroke_rrect(px, py, pw, ph, 12.0, 1.0, Col::white(0.08));
         y += mh + 22.0;
 
+        // dock styles: one dock for the whole suite, in seven looks
+        y = self.section(ui, x, y, "Dock style");
+        let cur = self.ddoc.preset();
+        let cols = 4usize;
+        let (gap, tile_h) = (12.0, 132.0);
+        let tw = ((w - gap * (cols as f32 - 1.0)) / cols as f32).floor();
+        let style_now = self.ddoc.get_str("style", "gallery");
+        for (i, (key, label, desc)) in crate::dock_look::PRESETS.iter().enumerate() {
+            let (cx_, cy_) = (i % cols, i / cols);
+            let tx = x + cx_ as f32 * (tw + gap);
+            let ty0 = y + cy_ as f32 * (tile_h + gap);
+            let id = hidx("d-preset", i);
+            let r = ui.interact(id, tx, ty0, tw, tile_h);
+            let hov = ui.spring(id, if r.hovered { 1.0 } else { 0.0 }, 6.0, 0.9);
+            let sel = cur == *key;
+            let ty = ty0 - 2.0 * hov;
+            if hov > 0.01 {
+                ui.cv.soft_shadow(tx, ty + 2.0, tw, tile_h, 14.0, 8.0, 3.0, 0.35 * hov);
+            }
+            ui.card(tx, ty, tw, tile_h);
+            // the look in miniature
+            let (mx, my, mw, mh2) = (tx + 10.0, ty + 10.0, tw - 20.0, 62.0);
+            ui.cv.fill_rrect_grad(mx, my, mw, mh2, 9.0, &[(0.0, Col::rgb(0x2B2A4A)), (1.0, Col::rgb(0x121220))], false);
+            let st = if *key == "islands" { "gallery" } else { crate::dock_look::preset_bundle(key).0 };
+            let st = if sel { style_now.as_str() } else { st };
+            let s = 12.0;
+            if *key == "islands" {
+                // three islands, like Danger Files' dock
+                let bw = [mw * 0.24, mw * 0.36, mw * 0.2];
+                let mut bx = mx + 6.0;
+                for (k, bw) in bw.iter().enumerate() {
+                    crate::dock_look::draw_panel(ui.cv, bx, my + mh2 - 22.0, *bw, 16.0, "floating", st);
+                    if k == 1 {
+                        for j in 0..4 {
+                            let c = if j == 0 { Col::rgb(crate::dock_look::ACCENT) } else { Col::white(0.55) };
+                            ui.cv.fill_rrect(bx + 5.0 + j as f32 * 13.0, my + mh2 - 19.0, 10.0, 10.0, 3.0, c);
+                        }
+                    }
+                    bx += bw + mw * 0.06;
+                }
+            } else {
+                let shape = crate::dock_look::Shape::of(key);
+                let n = 5.0;
+                let dw = n * s + (n - 1.0) * 4.0 + 12.0;
+                let dh = s + 10.0;
+                let dx = mx + (mw - dw) / 2.0;
+                let dy = my + mh2 - dh - shape.bottom_margin() * 0.5;
+                ui.set_clip(Some((mx, my, mw, mh2)));
+                crate::dock_look::draw_panel(ui.cv, dx, dy, dw, dh, key, st);
+                ui.set_clip(Some((SIDE + 1.0, TOP, W - SIDE - 2.0, H - TOP - 2.0)));
+                for j in 0..5 {
+                    let c = if j == 0 { Col::rgb(crate::dock_look::ACCENT) } else { Col::white(if st == "frost" { 0.0 } else { 0.55 }).lerp(Col::rgb(0x8A8FA8), if st == "frost" { 1.0 } else { 0.0 }) };
+                    let ix = dx + 6.0 + j as f32 * (s + 4.0);
+                    if shape == crate::dock_look::Shape::Minimal {
+                        ui.cv.soft_shadow(ix, dy + 5.0, s, s, 3.0, 3.0, 1.0, 0.4);
+                    }
+                    ui.cv.fill_rrect(ix, dy + 5.0, s, s, 3.5, c);
+                }
+            }
+            ui.cv.text(tx + 12.0, ty + 82.0, 13.0, Weight::Semibold, th.text, label);
+            ui.cv.text_wrap(tx + 12.0, ty + 100.0, 10.5, Weight::Regular, th.text2, desc, tw - 24.0, 13.0);
+            if sel {
+                ui.cv.stroke_rrect(tx - 1.0, ty - 1.0, tw + 2.0, tile_h + 2.0, 15.0, 2.0, th.accent);
+                ui.cv.fill_circle(tx + tw - 18.0, ty + 88.0, 8.0, th.accent);
+                icons::draw(ui.cv, Icon::Check, tx + tw - 24.0, ty + 82.0, 12.0, th.on_accent);
+            }
+            if r.clicked && !sel {
+                self.ddoc.apply_preset(key);
+                self.dock_changed(true);
+            }
+        }
+        let rows = (crate::dock_look::PRESETS.len() + cols - 1) / cols;
+        y += rows as f32 * (tile_h + gap) - gap + 8.0;
+        let note = if cur == "islands" {
+            "Islands is Danger Files' own dock: Danger OS runs it in place of its own, so there is still only one dock."
+        } else {
+            "Right-click the dock to switch styles any time. Animations follow Reduce motion and Windows' animation setting."
+        };
+        ui.cv.text_fit(x + 4.0, y, 12.0, Weight::Regular, th.text3, note, w);
+        y += 26.0;
+
         // look and motion
         y = self.section(ui, x, y, "Look and motion");
         let mag = self.ddoc.get_bool("magnify", true);
@@ -2126,7 +2207,9 @@ impl App {
 
     /// An app icon from the dock's icon cache, or a letter tile.
     fn app_icon(&self, ui: &mut Ui, x: f32, y: f32, s: f32, name: &str, path: &str) {
-        if let Some(img) = self.dock_icons.get(&icon_key(path)) {
+        if let Some(sec) = crate::dock_look::Section::parse(path) {
+            crate::dock_look::draw_section(ui.cv, sec, x, y, s);
+        } else if let Some(img) = self.dock_icons.get(&icon_key(path)) {
             ui.cv.image(x, y, s, s, img, 1.0);
         } else {
             letter_tile(ui.cv, x, y, s, name);
@@ -2143,12 +2226,12 @@ impl App {
         let dw = n as f32 * (s + gap) - gap + 2.0 * pad + extra;
         let dh = s + 2.0 * pad;
         let (x, y) = (cx - dw / 2.0, bottom - dh);
-        dock_panel(ui.cv, x, y, dw, dh, style);
+        crate::dock_look::draw_panel(ui.cv, x, y, dw, dh, &self.ddoc.preset(), style);
         let mut ix = x + pad;
         for (i, (name, path)) in apps.iter().take(n).enumerate() {
             self.app_icon(ui, ix, y + pad, s, name, path);
             if i % 3 == 0 && self.ddoc.get_bool("indicators", true) {
-                ui.cv.fill_circle(ix + s / 2.0, y + dh - pad * 0.45, 2.0, dock_fg(style).a(0.85));
+                ui.cv.fill_circle(ix + s / 2.0, y + dh - pad * 0.45, 2.0, Col::rgb(crate::dock_look::INDICATOR).a(0.9));
             }
             ix += s + gap;
         }

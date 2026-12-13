@@ -60,6 +60,8 @@ static WINDOWS_ACCENT: std::sync::Mutex<Option<Option<rf_win::accent::AccentPale
 fn system_accent() -> Option<rf_win::accent::AccentPalette> {
     match rf_win::accent::override_color() {
         Some(c) => Some(rf_win::accent::from_color(c)),
+        // inside the Danger OS suite the accent is the suite's indigo (shared with Danger OS), unless the user picked one
+        None if crate::suite::present() => Some(rf_win::accent::from_color(crate::suite::ACCENT)),
         None => *WINDOWS_ACCENT.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(rf_win::accent::system_palette),
     }
 }

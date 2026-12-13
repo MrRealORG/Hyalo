@@ -37,6 +37,7 @@ impl DockDoc {
         d.set_int("version", 1);
         d.set_bool("enabled", true);
         d.set_str("style", "gallery");
+        d.set_str("preset", "floating");
         d.set_int("icon_size", 48);
         d.set_bool("magnify", true);
         d.set_int("magnify_size", 76);
@@ -131,6 +132,45 @@ impl DockDoc {
     }
     pub fn set_int(&mut self, k: &str, v: i64) {
         self.t.insert(k.into(), Value::Integer(v));
+    }
+
+    /// The dock preset (see `dock_look::PRESETS`); "floating" when unset or unknown.
+    pub fn preset(&self) -> String {
+        let p = self.get_str("preset", "floating").to_ascii_lowercase();
+        if crate::dock_look::PRESETS.iter().any(|x| x.0 == p) {
+            p
+        } else {
+            "floating".into()
+        }
+    }
+    /// Picks a preset and applies its bundle (style, icon size, magnification).
+    pub fn apply_preset(&mut self, key: &str) {
+        self.set_str("preset", key);
+        if key == "islands" {
+            return;
+        }
+        let (style, icon, mag, mag_size) = crate::dock_look::preset_bundle(key);
+        self.set_str("style", style);
+        self.set_int("icon_size", icon);
+        self.set_bool("magnify", mag);
+        self.set_int("magnify_size", mag_size);
+    }
+    /// Which program draws the dock: "files" (Danger Files' dock, the Islands preset) or
+    /// "danger" (DangerOS-Dock.exe). Only one of them ever runs.
+    pub fn engine(&self) -> &'static str {
+        if self.preset() == "islands" {
+            "files"
+        } else {
+            "danger"
+        }
+    }
+    /// Adds a pin at the end when no pin has that path yet; true when added.
+    pub fn ensure_app(&mut self, name: &str, path: &str) -> bool {
+        if self.apps().iter().any(|(_, p)| p.eq_ignore_ascii_case(path)) {
+            return false;
+        }
+        self.add_app(name, path);
+        true
     }
 
     pub fn enabled(&self) -> bool {
@@ -233,6 +273,20 @@ pub fn name_from_path(p: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn presets_apply_their_bundle_and_pick_the_engine() {
+        let mut d = DockDoc::default();
+        assert_eq!(d.preset(), "floating");
+        assert_eq!(d.engine(), "danger");
+        d.apply_preset("compact");
+        assert_eq!(d.icon_size(), 36.0);
+        d.apply_preset("islands");
+        assert_eq!(d.engine(), "files");
+        d.set_str("preset", "nonsense");
+        assert_eq!(d.preset(), "floating");
+        assert!(d.ensure_app("Optimize", "danger:optimize"));
+        assert!(!d.ensure_app("Optimize", "DANGER:optimize"));
+    }
     #[test]
     fn roundtrip_and_edit() {
         let mut d = DockDoc::with_apps(&[("File Explorer", "C:\\Windows\\explorer.exe"), ("Notepad", "C:\\Windows\\notepad.exe")]);

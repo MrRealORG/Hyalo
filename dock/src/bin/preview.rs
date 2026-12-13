@@ -25,7 +25,7 @@ const APPS: [(&str, &str); 8] = [
 ];
 
 fn build(style: Style, scale: f32, icons_dir: Option<&str>) -> Dock {
-    let mut d = Dock::new(Look { icon: 52.0, mag: 84.0, style, indicators: true, reduce_motion: false });
+    let mut d = Dock::new(Look { icon: 52.0, mag: 84.0, style, indicators: true, reduce_motion: false, ..Look::default() });
     let px = (d.look.mag * scale).ceil() as u32;
     for (i, (name, path)) in APPS.iter().enumerate() {
         let mut it = Item::new(&path.to_ascii_lowercase(), name, path, Kind::App, true);

@@ -19,6 +19,16 @@ replaces the old "Hyalo" startup entry, so your settings, widgets and dock carry
 > artifact **DangerOS-win-x64**). The Optimize tools have not been run on a real PC yet; please send
 > `%APPDATA%\DangerOS\dangeros.log` if something looks wrong.
 
+## What's new in 1.1 (one dock)
+
+- **One dock for Danger OS and Danger Files.** Pick a style in Settings > Dock (or right-click the dock): *Islands*
+  is Danger Files' dock, the others (Floating, Pill, Bar, Minimal, Compact, Frost) are Danger OS's own. Only one
+  ever runs.
+- **Animated**: magnify, launch bounce, indigo indicator pulse, grow-in and reorder slides; all off with Reduce
+  motion or Windows' "Animation effects" switch. Nothing animates at idle.
+- **Connected**: Optimize, Widgets, Settings and Danger Files are pinned; Danger Files' sidebar has a Danger OS
+  entry and full drives get a *Free up space* button that opens Optimize.
+
 ## What's new in 1.0
 
 - **New name and mark.** Hyalo is now Danger OS (`DangerOS.exe`, `DangerOS-Dock.exe`, `DangerOS-Widgets.exe`,

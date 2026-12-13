@@ -6390,7 +6390,7 @@ impl Workspace {
                     .w_full()
                     .rounded_full()
                     .bg(p.pressed)
-                    .child(div().h_full().rounded_full().bg(if frac > 0.9 { p.danger } else { p.accent }).w(relative(frac)));
+                    .child(div().h_full().rounded_full().bg(if frac >= 0.75 { Hsla::from(rgb(crate::suite::usage_rgb(frac, 0))) } else { p.accent }).w(relative(frac)));
                 if !space_numbers {
                     return line.into_any_element();
                 }
@@ -6600,6 +6600,27 @@ impl Workspace {
             } else {
                 bottom.push(row.into_any_element());
             }
+        }
+        // Danger OS: Optimize (and the rest of the suite) one click away, under the places
+        if crate::suite::present() {
+            let (hover_bg, accent, text) = (p.hover, p.accent, p.text);
+            let row = div()
+                .id("sb-danger-os")
+                .h(px(32.))
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .rounded(theme::RADIUS)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover_bg))
+                .child(Icon::new(L::Gauge).size(px(16.)).text_color(accent))
+                .when(!rail, |d| d.child(div().text_sm().text_color(text).child("Danger OS")))
+                .on_click(|_, _, _| {
+                    crate::suite::open(&["--settings", "optimize"]);
+                });
+            bottom.push(row.into_any_element());
         }
         let settings = self.sidebar_item(
             "sb-settings".into(),

@@ -283,17 +283,19 @@ fn main() {
     let wdoc = if wexists { wdoc } else { WidgetsDoc::default_for(unsafe { GetSystemMetrics(SM_CXSCREEN) }) };
     // v0.6 dock: a missing dock.toml gets the defaults with the apps that exist here.
     let (ddoc, dexists) = DockDoc::load();
-    let ddoc = if dexists {
+    let mut ddoc = if dexists {
         ddoc
     } else {
         let apps = dock::default_apps();
         let refs: Vec<(&str, &str)> = apps.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-        let d = DockDoc::with_apps(&refs);
-        if let Err(e) = d.save() {
+        DockDoc::with_apps(&refs)
+    };
+    // v2: one dock for the suite (Danger Files' look by default) with the Danger OS pins.
+    if dock::migrate_v2(&mut ddoc, !dexists) || !dexists {
+        if let Err(e) = ddoc.save() {
             hlog!("could not write dock.toml: {e}");
         }
-        d
-    };
+    }
     // A taskbar left hidden by a dock that died while Danger OS was not running.
     if dock::marker_path().exists() && dock::pids().is_empty() {
         dock::restore_taskbar("found hidden at startup");
@@ -601,7 +603,7 @@ pub(crate) fn ui_status() -> danger_ui::Status {
         on_battery: ob,
         screen_w: unsafe { GetSystemMetrics(SM_CXSCREEN) },
         dock_running: with_app(|a| a.dock.running()).unwrap_or(false),
-        dock_found: dock::found(),
+        dock_found: dock::found() || files_exe().is_some(),
         monitors: unsafe { GetSystemMetrics(SM_CMONITORS) }.max(1) as u32,
     }
 }

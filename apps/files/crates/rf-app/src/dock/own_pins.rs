@@ -22,6 +22,43 @@ pub fn path() -> Option<PathBuf> {
 /// The pins the island shows: the dock's own list when it is in force, else the Windows taskbar's. Blocks (disk, the shell): a worker
 /// thread.
 pub fn effective_pins() -> Vec<PinnedApp> {
+    let mut pins = effective_pins_own_or_taskbar();
+    add_suite_pins(&mut pins);
+    pins
+}
+
+/// Inside the Danger OS suite the dock also carries Danger Files and Danger OS (Optimize), whatever the list says. They are not written to
+/// any list, so unpinning them from the menu has no lasting effect; Danger OS' dock styles are where they are managed.
+fn add_suite_pins(pins: &mut Vec<PinnedApp>) {
+    use rf_win::dock::{IconSource, Launch};
+    let Some(daemon) = crate::suite::daemon_exe() else { return };
+    let has = |pins: &Vec<PinnedApp>, exe: &std::path::Path| {
+        let low = exe.to_string_lossy().to_lowercase();
+        pins.iter().any(|p| p.exe.as_deref() == Some(low.as_str()))
+    };
+    if let Ok(me) = std::env::current_exe() {
+        if !has(pins, &me) {
+            pins.push(PinnedApp {
+                name: "Danger Files".into(),
+                aumid: None,
+                exe: Some(me.to_string_lossy().to_lowercase()),
+                launch: Launch::Exe { path: me.clone(), args: String::new() },
+                icon: IconSource::File(me.clone()),
+            });
+        }
+    }
+    if !has(pins, &daemon) {
+        pins.push(PinnedApp {
+            name: "Danger OS".into(),
+            aumid: None,
+            exe: Some(daemon.to_string_lossy().to_lowercase()),
+            launch: Launch::Exe { path: daemon.clone(), args: "--settings optimize".into() },
+            icon: IconSource::File(daemon.clone()),
+        });
+    }
+}
+
+fn effective_pins_own_or_taskbar() -> Vec<PinnedApp> {
     // the list the island showed last; it stays while the file cannot be read for a moment
     static LAST_OWN: std::sync::Mutex<Option<Vec<PinnedApp>>> = std::sync::Mutex::new(None);
     let Some(p) = path() else { return rf_win::dock::pins::read_pins() };

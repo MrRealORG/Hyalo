@@ -8885,7 +8885,10 @@ impl FolderView {
                 None
             };
             let frac = d.used_fraction();
-            let bar_color = if frac > 0.9 { p.danger } else { p.accent };
+            // indigo while there is room, amber getting full, warm red nearly full (never green)
+            let bar_color: Hsla = if frac >= 0.75 { rgb(crate::suite::usage_rgb(frac, 0)).into() } else { p.accent };
+            let cleanup_root = root.clone();
+            let offer_cleanup = crate::suite::present() && frac >= crate::suite::FULL_ENOUGH;
             let menu_root = root.clone();
             drive_cards[slot].push(
                 card(("drive", i).into())
@@ -8955,7 +8958,27 @@ impl FolderView {
                                         cx.emit(FolderEvent::OpenInNewTab(Location::DiskUsage(usage_root.clone())))
                                     }))
                                     .child(Icon::new(L::ChartPie).size(px(16.)).text_color(p.text_secondary)),
-                            ),
+                            )
+                            // Danger OS: a nearly full drive gets "Free up space" (Optimize's cleanup, for this drive)
+                            .when(offer_cleanup, |row| {
+                                row.child(
+                                    div()
+                                        .id(("drive-cleanup", i))
+                                        .size(px(28.))
+                                        .flex_shrink_0()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(theme::RADIUS_SM)
+                                        .hover(|s| s.bg(p.hover))
+                                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new("Free up space (Danger OS)").build(w, cx))
+                                        .on_click(move |_, _, cx| {
+                                            cx.stop_propagation();
+                                            crate::suite::open_cleanup(Some(&cleanup_root));
+                                        })
+                                        .child(Icon::new(L::Sparkles).size(px(16.)).text_color(p.accent)),
+                                )
+                            }),
                     )
                     .when(picked(&root), |d| d.bg(p.selection).border_color(p.accent))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| this.home_tile_click(root.clone(), ev, cx)))

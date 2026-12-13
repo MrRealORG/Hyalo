@@ -118,6 +118,8 @@ mod recycle_view;
 mod rtl;
 pub(crate) mod toolbar_layout;
 mod theme;
+// Danger Files inside the Danger OS suite: one accent, one dock, shortcuts into Danger OS
+pub mod suite;
 mod themes;
 mod thumb_cache;
 mod workspace;
@@ -776,6 +778,12 @@ pub fn main() {
     start_mark("logging");
     // `dangerfiles --shell-restart [--log=<filter>|--log=off]`: the running shell host (or dock) ends and starts again, the guard does not
     // count it as a crash; with `--log` the new one logs with that filter (kept in log-filter.txt until `--log=off`)
+    // Danger OS owns the suite's one dock: it asks whether this app's dock runs (`--dock-ping`, exit 0 = yes) and stops it (`--dock-stop`)
+    match std::env::args().nth(1).as_deref() {
+        Some("--dock-ping") => std::process::exit(if dock::control::is_running() { 0 } else { 1 }),
+        Some("--dock-stop") => std::process::exit(if rf_win::single_instance::send_to(dock::control::APP, "stop") { 0 } else { 1 }),
+        _ => {}
+    }
     if std::env::args().nth(1).as_deref() == Some("--shell-restart") {
         std::process::exit(shell_restart_cli(std::env::args().skip(2).collect()));
     }

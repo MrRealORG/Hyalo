@@ -795,6 +795,29 @@ fn downloads_dir() -> Option<String> {
 
 const RECYCLE_BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 
+/// Windows' "Animation effects" switch is off (SPI_GETCLIENTAREAANIMATION).
+fn os_animations_off() -> bool {
+    let mut on = windows::Win32::Foundation::BOOL(1);
+    unsafe {
+        let ok = windows::Win32::UI::WindowsAndMessaging::SystemParametersInfoW(
+            windows::Win32::UI::WindowsAndMessaging::SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut on as *mut _ as *mut core::ffi::c_void),
+            windows::Win32::UI::WindowsAndMessaging::SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+        ok.is_ok() && !on.as_bool()
+    }
+}
+
+/// A Danger OS section pin's icon at `px` device pixels (drawn by danger_ui::dock_look, the same art the settings previews use).
+fn section_icon(sec: danger_ui::dock_look::Section, px: u32) -> Option<tiny_skia::Pixmap> {
+    let fonts = load_fonts()?;
+    let mut cv = danger_ui::gfx::Canvas::new(px, px, 1.0, fonts)?;
+    cv.clear();
+    danger_ui::dock_look::draw_section(&mut cv, sec, 0.0, 0.0, px as f32);
+    Some(cv.pm)
+}
+
 fn shell_open(file: &str, params: &str) -> bool {
     let f = HSTRING::from(file);
     let p = HSTRING::from(params);
@@ -1084,7 +1107,8 @@ fn monitors() -> Vec<(HMONITOR, RECT, RECT, bool)> {
 
 impl Host {
     fn look_from_doc(&self) -> Look {
-        let rm = self.doc.get_bool("reduce_motion", false) || self.force_reduce;
+        // Windows' own "Animation effects" switch (Settings > Accessibility > Visual effects) counts too
+        let rm = self.doc.get_bool("reduce_motion", false) || self.force_reduce || os_animations_off();
         let icon = self.doc.icon_size();
         Look {
             icon,
@@ -1092,12 +1116,16 @@ impl Host {
             style: Style::parse(&self.doc.get_str("style", "gallery")),
             indicators: self.doc.get_bool("indicators", true),
             reduce_motion: rm,
+            shape: danger_ui::dock_look::Shape::of(&self.doc.preset()),
+            ..Look::default()
         }
     }
 
     /// Rebuilds the item list (pinned, running-unpinned, stacks), keeping animation state.
     fn rebuild_items(&mut self) {
         let px = (self.dock.look.mag.max(self.dock.look.icon) * self.scale).ceil() as u32;
+        // where every icon is drawn now, so a reordered icon slides to its new place
+        let old_pos = self.dock.positions();
         let mut old: HashMap<String, Item> = self.dock.items.drain(..).map(|i| (i.key.clone(), i)).collect();
         let mut items: Vec<Item> = vec![];
         let mut take = |key: &str, name: &str, path: &str, kind: Kind, pinned: bool, icon_key: &str, shell: &str| -> Item {
@@ -1108,7 +1136,10 @@ impl Host {
             it.pinned = pinned;
             let need = it.icon.as_ref().map(|i| i.width() != px).unwrap_or(true);
             if need {
-                if matches!(kind, Kind::Start | Kind::Home | Kind::Spotlight) {
+                if let Some(sec) = danger_ui::dock_look::Section::parse(path) {
+                    // a Danger OS section: its drawn tile, sharp at any size
+                    it.icon = section_icon(sec, px);
+                } else if matches!(kind, Kind::Start | Kind::Home | Kind::Spotlight) {
                     if let Some(f) = load_fonts() {
                         it.icon = crate::art::custom_icon(name, path, kind, px.max(96), f).map(|p| icons::scaled(&p, px));
                     }
@@ -1159,8 +1190,7 @@ impl Host {
             }
             items.push(take("::recyclebin", "Recycle Bin", RECYCLE_BIN, Kind::Bin, true, "::recyclebin", RECYCLE_BIN));
         }
-        self.dock.items = items;
-        self.dock.split = split;
+        self.dock.set_items(items, split, &old_pos);
         self.mark_running();
         self.refresh_topbar(false);
     }
@@ -1456,7 +1486,21 @@ impl Host {
             }
             Kind::App => {}
         }
+        if let Some(sec) = danger_ui::dock_look::Section::parse(&path) {
+            if let Some(exe) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("DangerOS.exe"))) {
+                if shell_open(&exe.to_string_lossy(), sec.args()) {
+                    self.dock.start_pulse(i);
+                    self.kick();
+                }
+            }
+            return;
+        }
         let ws = self.windows_of(i);
+        if !ws.is_empty() && !new_instance {
+            // brought forward: its indicator pulses once
+            self.dock.start_pulse(i);
+            self.kick();
+        }
         if ws.is_empty() || new_instance {
             if shell_open(&path, &args) {
                 if ws.is_empty() && self.doc.get_bool("bounce", true) {
@@ -1535,6 +1579,12 @@ impl Host {
             None => {
                 items.push(MenuItem::cmd(20, "Automatically hide").checked(self.doc.get_bool("autohide", false)));
                 items.push(MenuItem::cmd(21, "Magnification").checked(self.doc.get_bool("magnify", true)));
+                items.push(MenuItem::sep());
+                items.push(MenuItem::header("Dock style"));
+                let cur = self.doc.preset();
+                for (k, (key, label, _)) in danger_ui::dock_look::PRESETS.iter().enumerate() {
+                    items.push(MenuItem::cmd(300 + k as u32, label).checked(cur == *key));
+                }
                 items.push(MenuItem::sep());
                 items.push(MenuItem::cmd(22, "Dock settings…"));
                 items.push(MenuItem::cmd(23, "Turn off the dock"));
@@ -1623,6 +1673,14 @@ impl Host {
         self.close_menu();
         let item = target.and_then(|i| self.dock.items.get(i)).map(|it| (it.name.clone(), it.path.clone(), it.pinned));
         match id {
+            300..=309 => {
+                if let Some((key, _, _)) = danger_ui::dock_look::PRESETS.get((id - 300) as usize) {
+                    let mut d = self.doc.clone();
+                    d.apply_preset(key);
+                    // "Islands" hands the dock to Danger Files: Danger OS stops this process and starts that one
+                    self.save_doc(d);
+                }
+            }
             100..=105 => {
                 if let Some(h) = wins.get((id - 100) as usize) {
                     focus(*h);

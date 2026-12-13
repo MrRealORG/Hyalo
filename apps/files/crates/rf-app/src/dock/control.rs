@@ -286,6 +286,11 @@ pub fn sync_process(s: &Settings) {
     if crate::background::side_process() || disabled_by_environment() || std::env::args().nth(1).as_deref() == Some("--pick") {
         return;
     }
+    // inside the Danger OS suite its daemon starts and stops the one dock (crate::suite)
+    if crate::suite::owns_dock() {
+        log::info!("dock: Danger OS manages the dock (Settings > Dock in Danger OS)");
+        return;
+    }
     let _one_at_a_time = BUSY.lock().unwrap_or_else(|p| p.into_inner());
     let mut running = is_running();
     if !running {
@@ -387,7 +392,7 @@ pub fn stop_now() -> bool {
 /// with Explorer up since 16:23:38 and the bottom of the screen empty all that time. Costs the read of the settings file, one look
 /// for the dock's pipe and one process start; blocks for none of them longer than a moment. Returns whether a dock was started here.
 pub fn start_early(s: &Settings) -> bool {
-    if !s.dock_enabled || crate::background::side_process() || disabled_by_environment() {
+    if !s.dock_enabled || crate::background::side_process() || disabled_by_environment() || crate::suite::owns_dock() {
         return false;
     }
     if shell_owns_the_dock(shell_switch_on(), rf_win::shell_switch::explorer_is_shell()) {

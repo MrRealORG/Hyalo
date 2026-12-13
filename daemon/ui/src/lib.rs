@@ -7,6 +7,7 @@ pub mod brand;
 pub mod config;
 pub mod core;
 pub mod dock_cfg;
+pub mod dock_look;
 pub mod gfx;
 pub mod icons;
 pub mod optimize;

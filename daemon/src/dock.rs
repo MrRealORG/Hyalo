@@ -122,11 +122,60 @@ pub fn restore_taskbar(why: &str) {
     let _ = std::fs::remove_file(marker);
 }
 
+// ------------------------------------------------------------------------------------------
+// One dock for the whole suite. dock.toml's preset picks the program that draws it: "islands"
+// is Danger Files' own dock (`files\dangerfiles.exe --dock`), every other preset is
+// DangerOS-Dock.exe. Danger OS starts exactly one of them and stops the other, and Danger Files
+// leaves its dock to Danger OS while it runs inside the suite (see apps/files rf-app suite.rs).
+// ------------------------------------------------------------------------------------------
+
+/// The engine dock.toml asks for, falling back to DangerOS-Dock.exe when Danger Files is missing.
+pub fn wanted_engine() -> &'static str {
+    let (doc, _) = danger_ui::dock_cfg::DockDoc::load();
+    if doc.engine() == "files" && crate::files_exe().is_some() {
+        "files"
+    } else {
+        "danger"
+    }
+}
+
+/// Runs `dangerfiles.exe <arg>` and waits up to `ms` for its exit code.
+fn files_cli(arg: &str, ms: u64) -> Option<i32> {
+    use std::os::windows::process::CommandExt;
+    let exe = crate::files_exe()?;
+    let mut c = Command::new(exe).arg(arg).creation_flags(0x0800_0000).spawn().ok()?; // CREATE_NO_WINDOW
+    let deadline = Instant::now() + Duration::from_millis(ms);
+    loop {
+        if let Ok(Some(st)) = c.try_wait() {
+            return st.code();
+        }
+        if Instant::now() > deadline {
+            let _ = c.kill();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
+
+/// Is Danger Files' dock running (whoever started it)?
+pub fn files_dock_running() -> bool {
+    files_cli("--dock-ping", 3000) == Some(0)
+}
+
+/// Asks Danger Files' dock to quit.
+pub fn stop_files_dock() {
+    if files_cli("--dock-stop", 4000) == Some(0) {
+        hlog!("dock: asked Danger Files' dock to stop");
+    }
+}
+
 #[derive(Default)]
 pub struct Dock {
     child: Option<Child>,
     starts: Vec<Instant>,
     gave_up: bool,
+    /// Which engine `child` is ("danger" or "files").
+    child_engine: &'static str,
 }
 
 impl Dock {
@@ -140,6 +189,7 @@ impl Dock {
         !pids().is_empty()
     }
 
+
     /// The process handle of the dock we started (the main loop waits on it, so a crash wakes
     /// the daemon at once - no polling).
     pub fn handle(&self) -> Option<HANDLE> {
@@ -151,7 +201,7 @@ impl Dock {
     pub fn on_exit(&mut self, want: bool) {
         let code = self.child.as_mut().and_then(|c| c.try_wait().ok().flatten()).map(|s| s.code().unwrap_or(-1));
         self.child = None;
-        hlog!("dock: DangerOS-Dock.exe exited (code {:?})", code);
+        hlog!("dock: {} exited (code {:?})", if self.child_engine == "files" { "Danger Files' dock" } else { "DangerOS-Dock.exe" }, code);
         if marker_path().exists() {
             restore_taskbar("the dock exited without restoring it");
         }
@@ -161,13 +211,55 @@ impl Dock {
     }
 
     pub fn ensure(&mut self, want: bool) {
+        let engine = wanted_engine();
         if !want {
             self.gave_up = false;
             self.starts.clear();
             if self.running() {
                 self.stop();
             }
+            if self.child_engine == "files" || engine == "files" {
+                self.stop_files();
+            }
             return;
+        }
+        // the engine changed: stop the one that should no longer draw the dock
+        if engine == "files" {
+            if !pids().is_empty() {
+                self.stop();
+                self.gave_up = false;
+                self.starts.clear();
+            }
+            if self.gave_up {
+                return;
+            }
+            if self.child.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false) || files_dock_running() {
+                return;
+            }
+            let now = Instant::now();
+            self.starts.retain(|t| now.duration_since(*t) < Duration::from_secs(120));
+            if self.starts.len() >= 3 {
+                self.gave_up = true;
+                hlog!("dock: Danger Files' dock exited 3 times in 2 minutes; not restarting it until the dock is re-enabled");
+                return;
+            }
+            if let Some(exe) = crate::files_exe() {
+                match Command::new(&exe).arg("--dock").spawn() {
+                    Ok(c) => {
+                        hlog!("dock: started Danger Files' dock {} (pid {})", exe.display(), c.id());
+                        self.child = Some(c);
+                        self.child_engine = "files";
+                        self.starts.push(now);
+                    }
+                    Err(e) => hlog!("dock: could not start Danger Files' dock: {e}"),
+                }
+            }
+            return;
+        }
+        if self.child_engine == "files" {
+            self.stop_files();
+            self.gave_up = false;
+            self.starts.clear();
         }
         if self.running() || self.gave_up {
             return;
@@ -190,13 +282,33 @@ impl Dock {
             Ok(c) => {
                 hlog!("dock: started {} (pid {})", exe.display(), c.id());
                 self.child = Some(c);
+                self.child_engine = "danger";
                 self.starts.push(now);
             }
             Err(e) => hlog!("dock: could not start {}: {e}", exe.display()),
         }
     }
 
+    /// Stops Danger Files' dock (ours or not) and forgets our child.
+    fn stop_files(&mut self) {
+        stop_files_dock();
+        if self.child_engine == "files" {
+            if let Some(mut c) = self.child.take() {
+                let deadline = Instant::now() + Duration::from_millis(1500);
+                while matches!(c.try_wait(), Ok(None)) && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                let _ = c.kill();
+                let _ = c.try_wait();
+            }
+            self.child_engine = "";
+        }
+    }
+
     pub fn stop_if_running(&mut self) {
+        if self.child_engine == "files" {
+            self.stop_files();
+        }
         if self.running() {
             self.stop();
         }
@@ -206,6 +318,10 @@ impl Dock {
     }
 
     pub fn stop(&mut self) {
+        if self.child_engine == "files" {
+            self.stop_files();
+            return;
+        }
         let asked = signal(QUIT_EVENT, false);
         let deadline = Instant::now() + Duration::from_millis(1500);
         loop {
@@ -260,8 +376,41 @@ pub fn default_apps() -> Vec<(String, String)> {
             out.push((n.to_string(), p));
         }
     }
-    if let Ok(me) = std::env::current_exe() {
-        out.push(("Danger OS Settings".into(), me.to_string_lossy().into_owned()));
+    out.extend(suite_pins());
+    out
+}
+
+/// The Danger OS pins every dock gets: Danger Files and the suite's own sections (drawn icons).
+pub fn suite_pins() -> Vec<(String, String)> {
+    use danger_ui::dock_look::Section;
+    let mut out = vec![];
+    if let Some(f) = crate::files_exe() {
+        out.push((danger_ui::brand::FILES_NAME.to_string(), f.to_string_lossy().into_owned()));
+    }
+    for s in [Section::Optimize, Section::Widgets, Section::Settings] {
+        out.push((s.label().to_string(), s.path().to_string()));
     }
     out
+}
+
+/// Once per dock.toml: adds the suite pins to an existing dock and switches it to the Danger Files
+/// look (the Islands preset) when Danger Files is installed. Returns true when it changed the file.
+pub fn migrate_v2(doc: &mut danger_ui::dock_cfg::DockDoc, fresh: bool) -> bool {
+    if doc.get_bool("suite_v2", false) {
+        return false;
+    }
+    doc.set_bool("suite_v2", true);
+    // the old "Danger OS Settings" pin pointed at DangerOS.exe itself: the section pin replaces it
+    if let Ok(me) = std::env::current_exe() {
+        let me = me.to_string_lossy().to_ascii_lowercase();
+        let apps: Vec<(String, String)> = doc.apps().into_iter().filter(|(_, p)| p.to_ascii_lowercase() != me).collect();
+        doc.set_apps(&apps);
+    }
+    for (n, p) in suite_pins() {
+        doc.ensure_app(&n, &p);
+    }
+    if crate::files_exe().is_some() && (fresh || doc.get_str("preset", "").is_empty()) {
+        doc.apply_preset("islands");
+    }
+    true
 }

@@ -8974,7 +8974,7 @@ impl FolderView {
                                         .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new("Free up space (Danger OS)").build(w, cx))
                                         .on_click(move |_, _, cx| {
                                             cx.stop_propagation();
-                                            crate::suite::open_cleanup(Some(&cleanup_root));
+                                            crate::suite::open_cleanup(Some(cleanup_root.as_path()));
                                         })
                                         .child(Icon::new(L::Sparkles).size(px(16.)).text_color(p.accent)),
                                 )

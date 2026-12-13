@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C1C28"/><stop offset="1" stop-color="#0A0A10"/></linearGradient>
+    <clipPath id="lt"><polygon points="-1157.5,2858.3 2321.0,-2030.4 -123.3,-3769.7 -3601.9,1119.1"/></clipPath>
+    <clipPath id="rb"><polygon points="-1157.5,2858.3 2321.0,-2030.4 4765.4,-291.2 1286.9,4597.6"/></clipPath>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="216" fill="url(#bg)"/>
+  <rect x="49.5" y="49.5" width="925" height="925" rx="214.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="3"/>
+  <path fill-rule="evenodd" fill="#8F8DFF" clip-path="url(#lt)" d="M276 250 H492 A262 262 0 0 1 492 774 H276 Z M398 372 H492 A140 140 0 0 1 492 652 H398 Z"/>
+  <path fill-rule="evenodd" fill="#5E5CE6" clip-path="url(#rb)" d="M276 250 H492 A262 262 0 0 1 492 774 H276 Z M398 372 H492 A140 140 0 0 1 492 652 H398 Z"/>
+</svg>

@@ -21,7 +21,7 @@ pub fn https_get(host: &str, path: &str) -> Result<String, String> {
 /// GET over WinHTTP; `secure` = HTTPS (port 443) else HTTP (port 80).
 pub fn http_get(host: &str, path: &str, secure: bool) -> Result<String, String> {
     unsafe {
-        let agent = wide("Hyalo-Widgets/0.5");
+        let agent = wide("Danger OS-Widgets/0.5");
         let s = WinHttpOpen(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
         let s = if s.is_null() {
             // WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY needs Windows 8.1+; fall back to the default.

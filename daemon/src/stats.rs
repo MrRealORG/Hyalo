@@ -1,6 +1,6 @@
 //! Live CPU / memory numbers for the Performance page. Sampled only while that page is visible.
 
-use hyalo_ui::ProcStat;
+use danger_ui::ProcStat;
 use std::collections::HashMap;
 use std::time::Instant;
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
@@ -55,8 +55,8 @@ impl Sampler {
         let me = std::process::id();
         let mine = unsafe { self.measure(me, GetCurrentProcess()) };
         out.push(ProcStat {
-            name: "Hyalo (tray + settings)".into(),
-            note: "hyalo.exe. Sleeps when you're not changing anything.".into(),
+            name: "Danger OS (tray + settings)".into(),
+            note: "DangerOS.exe. Sleeps when you're not changing anything.".into(),
             cpu: Some(mine.and_then(|m| m.0).unwrap_or(0.0)),
             ram_mb: mine.map(|m| m.1),
         });
@@ -79,7 +79,7 @@ impl Sampler {
             }
             out.push(ProcStat {
                 name: "Desktop widgets".into(),
-                note: "hyalo-widgets.exe".into(),
+                note: "DangerOS-Widgets.exe".into(),
                 cpu: any.then_some(cpu),
                 ram_mb: any.then_some(ram),
             });
@@ -103,7 +103,7 @@ impl Sampler {
             }
             out.push(ProcStat {
                 name: "Dock".into(),
-                note: "hyalo-dock.exe. Wakes on hover and when apps open or close.".into(),
+                note: "DangerOS-Dock.exe. Wakes on hover and when apps open or close.".into(),
                 cpu: any.then_some(cpu),
                 ram_mb: any.then_some(ram),
             });

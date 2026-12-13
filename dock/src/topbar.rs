@@ -1,18 +1,18 @@
 //! Ultra-low-end macOS-style Liquid Glass Top Menu Bar (30px tall, 0% idle CPU, cached glass backdrop).
 //!
-//! Left:  Hyalo logo · Active App · Virtual Desktops pill (‹ Desktops › +)
+//! Left:  Danger OS logo · Active App · Virtual Desktops pill (‹ Desktops › +)
 //! Right: Media pill (⏮ ⏯ ⏭) · CPU % · RAM % · Snip icon · Battery capsule · Wi-Fi · Sound · Spotlight · Control Center · Focus Pill · Clock
 
 use crate::core::{Backdrop, Style};
-use hyalo_ui::gfx::{Canvas, Col, Weight};
-use hyalo_ui::icons;
+use danger_ui::gfx::{Canvas, Col, Weight};
+use danger_ui::icons;
 use tiny_skia::PathBuilder;
 
 pub const TOPBAR_H: f32 = 30.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TopHit {
-    HyaloMenu,
+    DangerOSMenu,
     ActiveApp,
     PrevDesktop,
     TaskView,
@@ -80,7 +80,7 @@ fn layout_slots(cv: &Canvas, st: &TopBarState) -> Vec<Slot> {
     let mut slots = Vec::with_capacity(20);
     // Left side
     let mut lx = 10.0;
-    slots.push(Slot { hit: TopHit::HyaloMenu, x: lx, w: 28.0 });
+    slots.push(Slot { hit: TopHit::DangerOSMenu, x: lx, w: 28.0 });
     lx += 32.0;
 
     if st.show_app {
@@ -288,7 +288,7 @@ pub fn draw_topbar(cv: &mut Canvas, st: &TopBarState, style: Style, accent: Col,
         }
         let cx = s.x + s.w * 0.5;
         match s.hit {
-            TopHit::HyaloMenu => icons::logo(cv, cx, cy, 9.0, accent),
+            TopHit::DangerOSMenu => icons::logo(cv, cx, cy, 9.0, accent),
             TopHit::ActiveApp => center_txt(cv, s.x, 7.5, s.w, 12.5, Weight::Semibold, fg, &st.active_app),
             TopHit::PrevDesktop => draw_chevron(cv, cx, cy, true, fg2),
             TopHit::TaskView => center_txt(cv, s.x, 8.0, s.w, 11.5, Weight::Semibold, fg2, "Desktops"),

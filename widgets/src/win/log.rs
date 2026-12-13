@@ -1,4 +1,4 @@
-//! %APPDATA%\Hyalo\widgets.log. Rare events only, plus "first hit" diagnostics: each key is
+//! %APPDATA%\DangerOS\widgets.log. Rare events only, plus "first hit" diagnostics: each key is
 //! logged once per run, so steady-state operation writes nothing.
 
 use std::collections::HashSet;
@@ -12,7 +12,7 @@ static ONCE: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
 
 pub fn dir() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("Hyalo")
+    base.join("DangerOS")
 }
 
 pub fn path() -> PathBuf {

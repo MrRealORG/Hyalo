@@ -1,4 +1,4 @@
-//! Windows engine for hyalo-widgets.exe (v0.5).
+//! Windows engine for DangerOS-Widgets.exe (v0.5).
 //!
 //! One process, one UI thread, one message loop for every widget. Nothing runs per frame:
 //! a widget is re-rendered only when its content key changes (clock minute, new stats sample,
@@ -76,7 +76,7 @@ pub const T_WALLPAPER: usize = 18; // debounced wallpaper/display rebuild
 const WEATHER_MS: u32 = 30 * 60 * 1000;
 const WEATHER_RETRY_MS: u32 = 5 * 60 * 1000;
 
-// --- undocumented accent API (Live-blur mode; same values as hyalo_glass.dll) ----------------
+// --- undocumented accent API (Live-blur mode; same values as danger_glass.dll) ----------------
 #[repr(C)]
 pub struct AccentPolicy {
     pub state: i32,
@@ -244,11 +244,11 @@ fn register_classes() {
         let hi = hinst();
         let cursor = LoadCursorW(HINSTANCE::default(), IDC_ARROW).unwrap_or_default();
         for (name, proc_, style) in [
-            (w!("HyaloWidget"), Some(widget::widget_wndproc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), CS_DBLCLKS),
-            (w!("HyaloWidgetShadow"), Some(widget::shadow_wndproc as _), WNDCLASS_STYLES(0)),
-            (w!("HyaloWidgetsCtl"), Some(ctl_wndproc as _), WNDCLASS_STYLES(0)),
-            (w!("HyaloNoteEdit"), Some(edit::note_wndproc as _), WNDCLASS_STYLES(0)),
-            (w!("HyaloEditChrome"), Some(edit::chrome_wndproc as _), WNDCLASS_STYLES(0)),
+            (w!("DangerOSWidget"), Some(widget::widget_wndproc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), CS_DBLCLKS),
+            (w!("DangerOSWidgetShadow"), Some(widget::shadow_wndproc as _), WNDCLASS_STYLES(0)),
+            (w!("DangerOSWidgetsCtl"), Some(ctl_wndproc as _), WNDCLASS_STYLES(0)),
+            (w!("DangerOSNoteEdit"), Some(edit::note_wndproc as _), WNDCLASS_STYLES(0)),
+            (w!("DangerOSEditChrome"), Some(edit::chrome_wndproc as _), WNDCLASS_STYLES(0)),
         ] {
             let wc = WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, style, lpfnWndProc: proc_, hInstance: hi, hCursor: cursor, lpszClassName: name, ..Default::default() };
             if RegisterClassExW(&wc) == 0 {
@@ -1002,10 +1002,10 @@ fn signal(name: PCWSTR) -> bool {
 pub fn run() -> i32 {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<String> = raw.iter().map(|s| s.to_ascii_lowercase()).collect();
-    let quit_name = w!("Local\\HyaloWidgetsQuit");
-    let edit_name = w!("Local\\HyaloWidgetsEdit");
-    let perf_name = w!("Local\\HyaloWidgetsPerf");
-    let gallery_name = w!("Local\\HyaloWidgetsGallery");
+    let quit_name = w!("Local\\DangerOSWidgetsQuit");
+    let edit_name = w!("Local\\DangerOSWidgetsEdit");
+    let perf_name = w!("Local\\DangerOSWidgetsPerf");
+    let gallery_name = w!("Local\\DangerOSWidgetsGallery");
     if args.iter().any(|a| a == "--quit") {
         signal(quit_name);
         return 0;
@@ -1029,14 +1029,14 @@ pub fn run() -> i32 {
         return edit::export_gallery(std::path::Path::new(&dir));
     }
     unsafe {
-        let mutex = CreateMutexW(None, true, w!("Local\\HyaloWidgetsSingleton"));
+        let mutex = CreateMutexW(None, true, w!("Local\\DangerOSWidgetsSingleton"));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return 0;
         }
         let _mutex = mutex;
         log::rotate();
         let (major, build) = os_build();
-        wlog!("hyalo-widgets {} starting (Windows {} build {})", env!("CARGO_PKG_VERSION"), major, build);
+        wlog!("danger-widgets {} starting (Windows {} build {})", env!("CARGO_PKG_VERSION"), major, build);
         if SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).is_err() {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
             wlog_once!("dpi", "per-monitor v2 DPI awareness unavailable; using v1");
@@ -1057,7 +1057,7 @@ pub fn run() -> i32 {
             }
         };
         let swca: Option<SwcaFn> = GetModuleHandleW(w!("user32.dll")).ok().and_then(|u| GetProcAddress(u, windows::core::s!("SetWindowCompositionAttribute"))).map(|f| std::mem::transmute(f));
-        let ctl = CreateWindowExW(WS_EX_TOOLWINDOW, w!("HyaloWidgetsCtl"), w!("Hyalo Widgets"), WS_POPUP, 0, 0, 0, 0, HWND::default(), HMENU::default(), hinst(), None).unwrap_or_default();
+        let ctl = CreateWindowExW(WS_EX_TOOLWINDOW, w!("DangerOSWidgetsCtl"), w!("Danger OS Widgets"), WS_POPUP, 0, 0, 0, 0, HWND::default(), HMENU::default(), hinst(), None).unwrap_or_default();
         if ctl.is_invalid() {
             wlog!("fatal: could not create the controller window");
             return 1;
@@ -1221,7 +1221,7 @@ pub fn run() -> i32 {
             let _ = DestroyWindow(a.ctl);
         }
         drop(watcher.take());
-        wlog!("hyalo-widgets exiting");
+        wlog!("danger-widgets exiting");
         code
     }
 }

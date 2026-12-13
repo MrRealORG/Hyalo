@@ -1,8 +1,8 @@
-use hyalo_ui::app::{App, Out, Page, Status};
-use hyalo_ui::config::Config;
-use hyalo_ui::core::{Input, UiState};
-use hyalo_ui::gfx::{Canvas, Fonts};
-use hyalo_ui::widgets_cfg::WidgetsDoc;
+use danger_ui::app::{App, Out, Page, Status};
+use danger_ui::config::Config;
+use danger_ui::core::{Input, UiState};
+use danger_ui::gfx::{Canvas, Fonts};
+use danger_ui::widgets_cfg::WidgetsDoc;
 
 fn setup() -> (App, Canvas, UiState) {
     let d = concat!(env!("CARGO_MANIFEST_DIR"), "/preview/fonts/");
@@ -14,9 +14,9 @@ fn setup() -> (App, Canvas, UiState) {
 
 // Simulates the Windows host: event pass (draw=false) then a paint pass (draw=true).
 fn ev(app: &mut App, cv: &mut Canvas, st: &mut UiState, inp: &mut Input) {
-    hyalo_ui::run_frame(app, cv, inp, st, false);
+    danger_ui::run_frame(app, cv, inp, st, false);
     inp.end_frame();
-    hyalo_ui::run_frame(app, cv, inp, st, true);
+    danger_ui::run_frame(app, cv, inp, st, true);
 }
 
 fn click(app: &mut App, cv: &mut Canvas, st: &mut UiState, x: f32, y: f32) {
@@ -40,7 +40,7 @@ fn master_toggle_and_nav() {
     // master toggle: x = SIDE+32 + w - 24 - 42 .. ; hero card y ≈ header end. Find by scanning.
     let mut hit = false;
     'outer: for y in (150..330).step_by(4) {
-        for x in [880.0f32, 885.0, 890.0, 895.0] {
+        for x in [780.0f32, 790.0, 800.0, 806.0] {
             let (mut a2, mut c2, mut s2) = setup();
             let mut i2 = Input::default();
             ev(&mut a2, &mut c2, &mut s2, &mut i2);
@@ -131,7 +131,7 @@ fn add_widget_and_textbox() {
 // settings window repaints at ~60 fps forever). Also after hovering things and moving away.
 #[test]
 fn animations_settle_when_idle() {
-    for page in [Page::Home, Page::Themes, Page::Glass, Page::Widgets, Page::Dock, Page::Perf, Page::About] {
+    for page in [Page::Home, Page::Themes, Page::Glass, Page::Widgets, Page::Dock, Page::Optimize, Page::Perf, Page::About] {
         let (mut app, mut cv, mut st) = setup();
         app.page = page;
         let mut i = Input { mx: 500.0, my: 300.0, inside: true, ..Default::default() };
@@ -190,7 +190,7 @@ fn theme_and_dock_pages_emit() {
     let was = app.ddoc.enabled();
     let mut ok = false;
     for y in (100..300).step_by(4) {
-        click(&mut app, &mut cv, &mut st, 880.0, y as f32);
+        click(&mut app, &mut cv, &mut st, 792.0, y as f32);
         if app.ddoc.enabled() != was {
             ok = true;
             break;
@@ -201,10 +201,38 @@ fn theme_and_dock_pages_emit() {
 
 #[test]
 fn hand_change_makes_style_custom() {
-    let mut c = hyalo_ui::config::Config::default();
+    let mut c = danger_ui::config::Config::default();
     assert_eq!(c.matching_style(), "gallery");
     c.opacity = 40;
     assert_eq!(c.matching_style(), "custom");
     c.apply_style("clear");
     assert_eq!(c.matching_style(), "clear");
+}
+
+// Optimize: a tab asks for its data once (lazy), and a tab chip switches tabs.
+#[test]
+fn optimize_tabs_load_lazily() {
+    use danger_ui::optimize::{Cmd, Tab};
+    use danger_ui::Action;
+    let (mut app, mut cv, mut st) = setup();
+    app.set_page(Page::Optimize);
+    let mut i = Input::default();
+    ev(&mut app, &mut cv, &mut st, &mut i);
+    assert!(app.out.contains(&Out::Action(Action::Opt(Cmd::Load(Tab::Overview)))));
+    app.out.clear();
+    ev(&mut app, &mut cv, &mut st, &mut i);
+    assert!(app.out.is_empty(), "a loaded tab does not ask again");
+    let mut ok = false;
+    'outer: for y in (140..236).step_by(6) {
+        for x in (240..800).step_by(30) {
+            click(&mut app, &mut cv, &mut st, x as f32, y as f32);
+            if app.opt.tab == Tab::Cleanup {
+                ok = true;
+                break 'outer;
+            }
+        }
+    }
+    assert!(ok, "Cleanup tab chip not found");
+    ev(&mut app, &mut cv, &mut st, &mut i);
+    assert!(app.out.contains(&Out::Action(Action::Opt(Cmd::Load(Tab::Cleanup)))));
 }

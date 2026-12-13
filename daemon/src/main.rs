@@ -1,20 +1,21 @@
-//! hyalo.exe - tray daemon. Owns the settings, publishes them to Explorer, injects the glass DLL.
+//! DangerOS.exe - tray daemon. Owns the settings, publishes them to Explorer, injects the glass DLL.
 //!
 //! Idle cost: the main thread sleeps in MsgWaitForMultipleObjectsEx. It wakes only for tray
 //! clicks, a config-file change, Explorer restarting (TaskbarCreated) or a foreground switch.
 //!
 //! Command line:
-//!   hyalo.exe              start the tray daemon and open the settings window
-//!                          (if Hyalo is already running: just open its settings window)
-//!   hyalo.exe --tray       start the tray daemon only (used by "Start with Windows")
-//!   hyalo.exe --enable     turn the effect on (saved)
-//!   hyalo.exe --disable    turn the effect off (saved) and restore open windows
-//!   hyalo.exe --uninstall  restore, remove autostart, stop the daemon, restart Explorer
+//!   DangerOS.exe              start the tray daemon and open the settings window
+//!                          (if Danger OS is already running: just open its settings window)
+//!   DangerOS.exe --tray       start the tray daemon only (used by "Start with Windows")
+//!   DangerOS.exe --enable     turn the effect on (saved)
+//!   DangerOS.exe --disable    turn the effect off (saved) and restore open windows
+//!   DangerOS.exe --uninstall  restore, remove autostart, stop the daemon, restart Explorer
 
 #![windows_subsystem = "windows"]
 
 #[macro_use]
 mod log;
+mod optimize;
 mod guard;
 mod config;
 mod dock;
@@ -29,8 +30,8 @@ mod stats;
 mod widgets;
 
 use config::{Config, Mode, TINTS};
-use hyalo_ui::dock_cfg::DockDoc;
-use hyalo_ui::widgets_cfg::WidgetsDoc;
+use danger_ui::dock_cfg::DockDoc;
+use danger_ui::widgets_cfg::WidgetsDoc;
 use shared::{wide, SharedBlock};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
@@ -53,7 +54,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const WM_TRAY: u32 = WM_APP + 1;
-/// Posted by a second hyalo.exe: open the settings window.
+/// Posted by a second DangerOS.exe: open the settings window.
 const WM_OPEN_SETTINGS: u32 = WM_APP + 2;
 const WM_POWERBROADCAST_: u32 = 0x0218;
 /// v0.4.1: CPU watchdog tick on the hidden daemon window (10 s).
@@ -81,6 +82,8 @@ const ID_UNINSTALL: u32 = 72;
 const ID_OPEN_LOG: u32 = 73;
 const ID_DOCK: u32 = 80;
 const ID_WIDGETS: u32 = 81;
+const ID_FILES: u32 = 90;
+const ID_OPTIMIZE: u32 = 91;
 const ID_QUIT: u32 = 99;
 
 
@@ -138,7 +141,7 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 
 pub(crate) fn message_box(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     let t = wide(text);
-    unsafe { MessageBoxW(None, PCWSTR(t.as_ptr()), w!("Hyalo"), flags) }
+    unsafe { MessageBoxW(None, PCWSTR(t.as_ptr()), w!("Danger OS"), flags) }
 }
 
 /// Windows "app mode" is dark (AppsUseLightTheme = 0).
@@ -190,8 +193,8 @@ pub(crate) fn os_build() -> u32 {
 fn dll_path() -> std::path::PathBuf {
     std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(|d| d.join("hyalo_glass.dll")))
-        .unwrap_or_else(|| "hyalo_glass.dll".into())
+        .and_then(|p| p.parent().map(|d| d.join("danger_glass.dll")))
+        .unwrap_or_else(|| "danger_glass.dll".into())
 }
 
 /// Publishes `cfg` (optionally forcing enabled) and wakes every injected Explorer.
@@ -206,13 +209,17 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = args.first().map(|s| s.to_ascii_lowercase());
     let mut tray_only = false;
-    let mut page: Option<hyalo_ui::Page> = None;
+    let mut page: Option<danger_ui::Page> = None;
     match arg.as_deref() {
         Some("--settings") | Some("/settings") => page = args.get(1).and_then(|p| settings::page_from_arg(p)),
         Some("--uninstall") | Some("/uninstall") => return uninstall(),
         Some("--disable") | Some("/disable") => return set_enabled_cli(false),
         Some("--enable") | Some("/enable") => return set_enabled_cli(true),
         Some("--tray") | Some("/tray") => tray_only = true,
+        // Optimize: an action that needs administrator rights, run by an elevated copy of this exe (UAC prompt), then exit.
+        Some("--elevated-op") => {
+            std::process::exit(optimize::elevated::run(&args[1..]));
+        }
         _ => {}
     }
 
@@ -221,12 +228,12 @@ fn main() {
     }
 
     // Single instance per session.
-    let _mutex = unsafe { CreateMutexW(None, true, w!("Local\\HyaloDaemon_v1")) };
+    let _mutex = unsafe { CreateMutexW(None, true, w!("Local\\DangerOSDaemon_v1")) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         // Already running: ask it to show its settings window (unless started for the tray only).
         if !tray_only {
             unsafe {
-                if let Ok(h) = FindWindowW(w!("HyaloDaemonWnd"), PCWSTR::null()) {
+                if let Ok(h) = FindWindowW(w!("DangerOSDaemonWnd"), PCWSTR::null()) {
                     let mut pid = 0u32;
                     GetWindowThreadProcessId(h, Some(&mut pid));
                     let _ = AllowSetForegroundWindow(pid);
@@ -238,9 +245,16 @@ fn main() {
         return;
     }
 
+    // v1.0: Hyalo became Danger OS. Move %APPDATA%\Hyalo once and drop the old Run value.
+    let migrated = danger_ui::config::migrate_legacy();
+    startup::remove_legacy();
+    if let Some(m) = migrated {
+        hlog!("migration: {m}");
+    }
+
     log::rotate();
     hlog!(
-        "Hyalo {} starting: Windows build {}, exe {:?}, dll {:?} (exists={})",
+        "Danger OS {} starting: Windows build {}, exe {:?}, dll {:?} (exists={})",
         env!("CARGO_PKG_VERSION"),
         os_build(),
         std::env::current_exe().ok(),
@@ -248,16 +262,16 @@ fn main() {
         dll_path().exists()
     );
     if os_build() < 19041 {
-        message_box("Hyalo needs Windows 10 (version 2004 or newer) or Windows 11.", MB_ICONERROR);
+        message_box("Danger OS needs Windows 10 (version 2004 or newer) or Windows 11.", MB_ICONERROR);
         return;
     }
     let dll = dll_path();
     if !dll.exists() {
-        message_box("hyalo_glass.dll was not found next to hyalo.exe.", MB_ICONERROR);
+        message_box("danger_glass.dll was not found next to DangerOS.exe.", MB_ICONERROR);
         return;
     }
     let Some(shared) = SharedBlock::create() else {
-        message_box("Could not create Hyalo's shared settings block.", MB_ICONERROR);
+        message_box("Could not create Danger OS's shared settings block.", MB_ICONERROR);
         return;
     };
     let (cfg, existed) = config::load();
@@ -280,14 +294,14 @@ fn main() {
         }
         d
     };
-    // A taskbar left hidden by a dock that died while Hyalo was not running.
+    // A taskbar left hidden by a dock that died while Danger OS was not running.
     if dock::marker_path().exists() && dock::pids().is_empty() {
         dock::restore_taskbar("found hidden at startup");
     }
     ribbon::apply(cfg.enabled && cfg.collapse_ribbon);
     let injector = inject::Injector::new(&dll);
     if injector.is_none() {
-        message_box("hyalo_glass.dll could not be loaded (is it the 64-bit build?).", MB_ICONERROR);
+        message_box("danger_glass.dll could not be loaded (is it the 64-bit build?).", MB_ICONERROR);
         return;
     }
 
@@ -373,14 +387,14 @@ fn main() {
 fn create_window() -> Option<HWND> {
     unsafe {
         let inst = GetModuleHandleW(None).ok()?;
-        let class = w!("HyaloDaemonWnd");
+        let class = w!("DangerOSDaemonWnd");
         let wc = WNDCLASSW { lpfnWndProc: Some(wnd_proc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
         RegisterClassW(&wc);
         // A hidden top-level window (not HWND_MESSAGE) so it receives the TaskbarCreated broadcast.
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class,
-            w!("Hyalo"),
+            w!("Danger OS"),
             WS_POPUP,
             0,
             0,
@@ -401,13 +415,13 @@ fn run_loop() {
         FindFirstChangeNotificationW(PCWSTR(dir.as_ptr()), false, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME)
             .unwrap_or(HANDLE::default())
     };
-    // hyalo-widgets.exe sets this to open the settings window on the Widgets page.
+    // DangerOS-Widgets.exe sets this to open the settings window on the Widgets page.
     let open_widgets_ev: HANDLE =
-        unsafe { windows::Win32::System::Threading::CreateEventW(None, false, false, w!("Local\\HyaloOpenWidgetSettings")).unwrap_or_default() };
+        unsafe { windows::Win32::System::Threading::CreateEventW(None, false, false, w!("Local\\DangerOSOpenWidgetSettings")).unwrap_or_default() };
     let mut msg = MSG::default();
     let cfg_mtime = || std::fs::metadata(config::path()).and_then(|m| m.modified()).ok();
-    let wid_mtime = || std::fs::metadata(hyalo_ui::widgets_cfg::path()).and_then(|m| m.modified()).ok();
-    let dock_mtime = || std::fs::metadata(hyalo_ui::dock_cfg::path()).and_then(|m| m.modified()).ok();
+    let wid_mtime = || std::fs::metadata(danger_ui::widgets_cfg::path()).and_then(|m| m.modified()).ok();
+    let dock_mtime = || std::fs::metadata(danger_ui::dock_cfg::path()).and_then(|m| m.modified()).ok();
     let mut last_mtime = cfg_mtime();
     let mut last_wmtime = wid_mtime();
     let mut last_dmtime = dock_mtime();
@@ -428,7 +442,7 @@ fn run_loop() {
         }
         let r = unsafe { MsgWaitForMultipleObjectsEx(Some(&handles), u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
         if !open_widgets_ev.is_invalid() && !open_widgets_ev.0.is_null() && r == WAIT_OBJECT_0 {
-            settings::open_page(Some(hyalo_ui::Page::Widgets));
+            settings::open_page(Some(danger_ui::Page::Widgets));
             continue;
         }
         if let Some(i) = dock_idx {
@@ -443,7 +457,7 @@ fn run_loop() {
         }
         if handles.len() > ev_count && r.0 == WAIT_OBJECT_0.0 + ev_count as u32 {
             guard::count(guard::C::DirWake);
-            // The folder also holds hyalo.log / widgets.log, so log writes from Explorer or the
+            // The folder also holds dangeros.log / widgets.log, so log writes from Explorer or the
             // widgets wake us too. Under backoff, changes are batched (they queue while we sleep).
             if guard::SLOW_WATCH.load(std::sync::atomic::Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(500));
@@ -565,18 +579,18 @@ fn apply_config(newc: Config, save: bool) {
 // ----------------------------------------------------------------------------------------------
 // Settings window callbacks (same thread)
 // ----------------------------------------------------------------------------------------------
-pub(crate) fn ui_snapshot() -> (Config, WidgetsDoc, hyalo_ui::Status) {
+pub(crate) fn ui_snapshot() -> (Config, WidgetsDoc, danger_ui::Status) {
     let (c, d) = with_app(|a| (a.cfg.clone(), a.wdoc.clone())).unwrap_or_default();
     (c, d, ui_status())
 }
 
-pub(crate) fn ui_status() -> hyalo_ui::Status {
+pub(crate) fn ui_status() -> danger_ui::Status {
     let pids = inject::explorer_pids();
     let loaded: Vec<u32> = pids.iter().copied().filter(|p| shared::dll_loaded_in(*p)).collect();
     let outdated = loaded.iter().any(|p| !shared::engine_v4_in(*p));
     let build = os_build();
     let (wr, ob) = with_app(|a| (a.widgets.running(), a.on_battery)).unwrap_or((false, false));
-    hyalo_ui::Status {
+    danger_ui::Status {
         version: env!("CARGO_PKG_VERSION").into(),
         os_build: build,
         win11: build >= 22000,
@@ -644,8 +658,8 @@ pub(crate) fn ui_widgets(doc: &WidgetsDoc) {
     });
 }
 
-pub(crate) fn ui_action(act: hyalo_ui::Action) {
-    use hyalo_ui::Action as A;
+pub(crate) fn ui_action(act: danger_ui::Action) {
+    use danger_ui::Action as A;
     match act {
         A::OpenLog => open_in_notepad(&log::path()),
         A::OpenFolder => {
@@ -659,7 +673,7 @@ pub(crate) fn ui_action(act: hyalo_ui::Action) {
             explorer::restart();
         }
         A::RestoreDefaults => {
-            let r = message_box("Restore Hyalo's default settings?\n\nYour widgets are kept.", MB_YESNO | MB_ICONQUESTION);
+            let r = message_box("Restore Danger OS's default settings?\n\nYour widgets are kept.", MB_YESNO | MB_ICONQUESTION);
             if r == IDYES {
                 let keep = with_app(|a| a.cfg.run_at_startup).unwrap_or(false);
                 let mut c = Config::default();
@@ -669,6 +683,7 @@ pub(crate) fn ui_action(act: hyalo_ui::Action) {
             }
         }
         A::Uninstall => confirm_uninstall(),
+        A::OpenFiles => launch_files(),
         A::EditLayout => {
             with_app(|a| a.widgets.edit_layout());
         }
@@ -691,8 +706,8 @@ fn open_in_notepad(p: &std::path::Path) {
 
 fn confirm_uninstall() {
     let r = message_box(
-        "Uninstall Hyalo?\n\nThis restores Explorer's normal look, stops the widgets, removes Hyalo from startup and restarts Explorer \
-         (open folder windows will close). You can then delete the Hyalo folder.",
+        "Uninstall Danger OS?\n\nThis restores Explorer's normal look, stops the widgets, removes Danger OS from startup and restarts Explorer \
+         (open folder windows will close). You can then delete the Danger OS folder.",
         MB_YESNO | MB_ICONQUESTION,
     );
     if r == IDYES {
@@ -723,7 +738,7 @@ unsafe extern "system" fn on_foreground(_h: HWINEVENTHOOK, _ev: u32, hwnd: HWND,
     with_app(|a| {
         if a.cfg.enabled {
             if let Some(i) = &a.injector {
-                hlog!("folder window in explorer pid {pid} without Hyalo (separate process?): injecting");
+                hlog!("folder window in explorer pid {pid} without Danger OS (separate process?): injecting");
                 if i.inject(pid) {
                     shared::signal_reload(pid);
                 }
@@ -828,7 +843,7 @@ fn on_shell_restarted() {
     });
     settings::refresh_status();
     if tripped {
-        balloon("Explorer restarted several times, so Hyalo turned its effect off to be safe. Re-enable it from the tray menu.");
+        balloon("Explorer restarted several times, so Danger OS turned its effect off to be safe. Re-enable it from the tray menu.");
     }
 }
 
@@ -853,9 +868,9 @@ fn quit() {
 // ----------------------------------------------------------------------------------------------
 fn tip_text(cfg: &Config) -> String {
     if !cfg.enabled {
-        return "Hyalo - off (click for settings)".into();
+        return "Danger OS - off (click for settings)".into();
     }
-    format!("Hyalo - {}, tint {}% (click for settings)", cfg.effect_name(), cfg.opacity)
+    format!("Danger OS - {}, tint {}% (click for settings)", cfg.effect_name(), cfg.opacity)
 }
 
 fn fill_wide<const N: usize>(dst: &mut [u16; N], s: &str) {
@@ -903,7 +918,7 @@ fn balloon(text: &str) {
         let mut d = nid(a.hwnd);
         d.uFlags = NIF_INFO;
         d.dwInfoFlags = NIIF_INFO;
-        fill_wide(&mut d.szInfoTitle, "Hyalo");
+        fill_wide(&mut d.szInfoTitle, "Danger OS");
         fill_wide(&mut d.szInfo, text);
         unsafe {
             let _ = Shell_NotifyIconW(NIM_MODIFY, &d);
@@ -949,6 +964,8 @@ fn build_menu(cfg: &Config, win11: bool) -> Option<HMENU> {
         let m = CreatePopupMenu().ok()?;
         append(m, ID_SETTINGS, "Settings...", false, false, true);
         let _ = SetMenuDefaultItem(m, ID_SETTINGS, 0);
+        append(m, ID_OPTIMIZE, "Optimize...", false, false, true);
+        append(m, ID_FILES, danger_ui::brand::FILES_NAME, false, false, true);
         separator(m);
         append(m, ID_ENABLED, "Enabled", cfg.enabled, false, true);
         separator(m);
@@ -989,7 +1006,7 @@ fn build_menu(cfg: &Config, win11: bool) -> Option<HMENU> {
         separator(m);
         let (wen, den) = with_app(|a| (a.wdoc.enabled(), a.ddoc.enabled())).unwrap_or((false, false));
         append(m, ID_WIDGETS, "Desktop widgets", wen, false, widgets::found());
-        append(m, ID_DOCK, "Hyalo Dock", den, false, dock::found());
+        append(m, ID_DOCK, "Danger OS Dock", den, false, dock::found());
         separator(m);
         append(m, ID_STARTUP, "Run at startup", cfg.run_at_startup, false, true);
         append(m, ID_OPEN_CONFIG, "Open settings file", false, false, true);
@@ -1024,6 +1041,14 @@ fn on_command(cmd: u32, mut c: Config) {
     match cmd {
         ID_SETTINGS => {
             settings::open();
+            return;
+        }
+        ID_OPTIMIZE => {
+            settings::open_page(Some(danger_ui::Page::Optimize));
+            return;
+        }
+        ID_FILES => {
+            launch_files();
             return;
         }
         ID_ENABLED => c.enabled = !c.enabled,
@@ -1166,7 +1191,7 @@ fn set_enabled_cli(on: bool) {
 
 fn daemon_running() -> bool {
     unsafe {
-        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\HyaloDaemon_v1")) {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\DangerOSDaemon_v1")) {
             Ok(h) => {
                 let _ = CloseHandle(h);
                 true
@@ -1185,7 +1210,7 @@ fn uninstall() {
     }
     // 2. Stop a running daemon.
     unsafe {
-        if let Ok(h) = FindWindowW(w!("HyaloDaemonWnd"), PCWSTR::null()) {
+        if let Ok(h) = FindWindowW(w!("DangerOSDaemonWnd"), PCWSTR::null()) {
             let _ = PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0));
         }
     }
@@ -1206,7 +1231,7 @@ fn uninstall() {
     // 5. Optionally remove settings.
     let r = message_box(
         &format!(
-            "Hyalo has been turned off and removed from startup.{}\n\nAlso delete your Hyalo settings ({})?",
+            "Danger OS has been turned off and removed from startup.{}\n\nAlso delete your Danger OS settings ({})?",
             if restarted { " Explorer was restarted." } else { " Please sign out and back in to finish unloading it." },
             config::dir().display()
         ),
@@ -1214,5 +1239,26 @@ fn uninstall() {
     );
     if r == IDYES {
         let _ = std::fs::remove_dir_all(config::dir());
+    }
+}
+
+/// Danger Files: next to DangerOS.exe or in its `files` folder.
+pub(crate) fn files_exe() -> Option<std::path::PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    [dir.join(danger_ui::brand::FILES_EXE), dir.join("files").join(danger_ui::brand::FILES_EXE)].into_iter().find(|p| p.exists())
+}
+
+/// Opens Danger Files (or File Explorer when it is not installed next to Danger OS).
+pub(crate) fn launch_files() {
+    match files_exe() {
+        Some(p) => {
+            let w = wide(&p.to_string_lossy());
+            unsafe {
+                ShellExecuteW(None, w!("open"), PCWSTR(w.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+            }
+        }
+        None => unsafe {
+            ShellExecuteW(None, w!("open"), w!("explorer.exe"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        },
     }
 }

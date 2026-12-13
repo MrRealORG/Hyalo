@@ -1,12 +1,12 @@
 //! Concept renders of File Explorer (Windows 10, dark mode) under the v0.6 Explorer looks.
-//! These are mock-ups drawn with Hyalo's own canvas, not screenshots: they show what each look
+//! These are mock-ups drawn with Danger OS's own canvas, not screenshots: they show what each look
 //! is designed to do, with Windows 10's limits drawn honestly (the caption buttons keep
 //! Windows' dark frame behind them).
-//!   cargo run -p hyalo-ui --example explorer_concept --features png -- <out_dir>
-use hyalo_ui::config::Config;
-use hyalo_ui::gfx::{Canvas, Col, Fonts, Weight};
-use hyalo_ui::icons::{self, Icon};
-use hyalo_ui::preview_kit;
+//!   cargo run -p danger-ui --example explorer_concept --features png -- <out_dir>
+use danger_ui::config::Config;
+use danger_ui::gfx::{Canvas, Col, Fonts, Weight};
+use danger_ui::icons::{self, Icon};
+use danger_ui::preview_kit;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 struct Look {
@@ -207,7 +207,7 @@ fn draw_window(cv: &mut Canvas, blur: &Pixmap, wx: f32, wy: f32, w: f32, h: f32,
     }
     cv.fill_rrect(cx + 12.0, by + 32.0, cw - 24.0, 1.0, 0.0, Col::white(0.07));
     let rows = [
-        ("Hyalo", "04/12/2026 15:22", "File folder", "", true),
+        ("Danger OS", "04/12/2026 15:22", "File folder", "", true),
         ("Invoices", "02/12/2026 09:10", "File folder", "", true),
         ("Photos 2026", "28/11/2026 19:47", "File folder", "", true),
         ("Projects", "04/12/2026 11:03", "File folder", "", true),
@@ -279,7 +279,7 @@ fn main() {
         cv.soft_shadow(wx, wy, ww, wh, 2.0, 30.0, 14.0, 0.9);
         draw_window(&mut cv, &blur, wx, wy, ww, wh, &l);
         // label
-        let tag = "CONCEPT · drawn by Hyalo's preview tool, not a Windows screenshot";
+        let tag = "CONCEPT · drawn by Danger OS's preview tool, not a Windows screenshot";
         let tw = cv.text_w(12.0, Weight::Semibold, tag) + 28.0;
         cv.fill_rrect(24.0, 24.0, tw, 30.0, 15.0, Col::rgb(0x1E1B2E).a(0.92));
         cv.stroke_rrect(24.0, 24.0, tw, 30.0, 15.0, 1.0, Col::white(0.14));

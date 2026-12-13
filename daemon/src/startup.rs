@@ -8,7 +8,7 @@ use windows::Win32::System::Registry::{
 };
 
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const NAME: PCWSTR = w!("Hyalo");
+const NAME: PCWSTR = w!("Danger OS");
 
 fn open() -> Option<HKEY> {
     let mut key = HKEY::default();
@@ -37,4 +37,14 @@ pub fn set(enabled: bool) -> bool {
         let _ = RegCloseKey(key);
     }
     ok
+}
+
+/// Removes the Run value the suite wrote before its rename ("Hyalo"), so the old exe does not start at sign-in next to the new
+/// one. `set()` writes the new value from the (migrated) settings right after.
+pub fn remove_legacy() {
+    let Some(key) = open() else { return };
+    unsafe {
+        let _ = RegDeleteValueW(key, w!("Hyalo"));
+        let _ = RegCloseKey(key);
+    }
 }

@@ -1,10 +1,10 @@
-//! Starts and stops hyalo-widgets.exe (same folder as hyalo.exe) to match widgets.toml's
+//! Starts and stops DangerOS-Widgets.exe (same folder as DangerOS.exe) to match widgets.toml's
 //! `enabled`, and pokes it into layout-edit mode.
 //!
-//! Contract with hyalo-widgets.exe:
-//!   - it reads %APPDATA%\Hyalo\widgets.toml and reloads it when the file changes;
-//!   - it exits when the named event Local\HyaloWidgetsQuit is set;
-//!   - it enters drag/edit mode when Local\HyaloWidgetsEdit is set.
+//! Contract with DangerOS-Widgets.exe:
+//!   - it reads %APPDATA%\DangerOS\widgets.toml and reloads it when the file changes;
+//!   - it exits when the named event Local\DangerOSWidgetsQuit is set;
+//!   - it enters drag/edit mode when Local\DangerOSWidgetsEdit is set.
 
 use crate::shared::wide;
 use std::path::PathBuf;
@@ -22,7 +22,7 @@ use windows::Win32::System::Threading::{
 };
 
 const EVENT_MODIFY_STATE: u32 = 0x0002;
-pub const EXE: &str = "hyalo-widgets.exe";
+pub const EXE: &str = "DangerOS-Widgets.exe";
 
 pub fn exe_path() -> PathBuf {
     std::env::current_exe()
@@ -35,7 +35,7 @@ pub fn found() -> bool {
     exe_path().exists()
 }
 
-/// Every hyalo-widgets.exe in this session (by image name).
+/// Every DangerOS-Widgets.exe in this session (by image name).
 pub fn pids() -> Vec<u32> {
     let mut out = vec![];
     unsafe {
@@ -118,11 +118,11 @@ impl Widgets {
         self.starts.retain(|t| now.duration_since(*t) < Duration::from_secs(120));
         if self.starts.len() >= 3 {
             self.gave_up = true;
-            hlog!("widgets: hyalo-widgets.exe exited 3 times in 2 minutes; not restarting it until widgets are re-enabled");
+            hlog!("widgets: DangerOS-Widgets.exe exited 3 times in 2 minutes; not restarting it until widgets are re-enabled");
             return;
         }
         // A quit event left signalled by an earlier run would make the new process exit at once.
-        signal("Local\\HyaloWidgetsQuit", true);
+        signal("Local\\DangerOSWidgetsQuit", true);
         match Command::new(&exe).spawn() {
             Ok(c) => {
                 hlog!("widgets: started {} (pid {})", exe.display(), c.id());
@@ -140,7 +140,7 @@ impl Widgets {
     }
 
     pub fn stop(&mut self) {
-        let asked = signal("Local\\HyaloWidgetsQuit", false);
+        let asked = signal("Local\\DangerOSWidgetsQuit", false);
         let deadline = Instant::now() + Duration::from_millis(1200);
         loop {
             let alive = self.child.as_mut().map(|c| matches!(c.try_wait(), Ok(None))).unwrap_or(false) || !pids().is_empty();
@@ -179,7 +179,7 @@ impl Widgets {
         // A freshly started engine needs a moment to create its events.
         let mut ok = false;
         for _ in 0..25 {
-            ok = signal("Local\\HyaloWidgetsEdit", false);
+            ok = signal("Local\\DangerOSWidgetsEdit", false);
             if ok {
                 break;
             }
@@ -196,7 +196,7 @@ impl Widgets {
         }
         let mut ok = false;
         for _ in 0..25 {
-            ok = signal("Local\\HyaloWidgetsGallery", false);
+            ok = signal("Local\\DangerOSWidgetsGallery", false);
             if ok {
                 break;
             }
@@ -206,7 +206,7 @@ impl Widgets {
     }
 }
 
-/// Asks hyalo-widgets.exe to write its performance readout (widgets-perf.txt).
+/// Asks DangerOS-Widgets.exe to write its performance readout (widgets-perf.txt).
 pub fn request_perf() -> bool {
-    signal("Local\\HyaloWidgetsPerf", false)
+    signal("Local\\DangerOSWidgetsPerf", false)
 }

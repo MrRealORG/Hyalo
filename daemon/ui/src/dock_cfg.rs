@@ -1,4 +1,4 @@
-//! %APPDATA%\Hyalo\dock.toml, shared with hyalo-dock.exe (which watches and reloads it).
+//! %APPDATA%\DangerOS\dock.toml, shared with DangerOS-Dock.exe (which watches and reloads it).
 //!
 //! Contract (version 1): top-level `version`, `enabled`, `style` (gallery|frost|midnight),
 //! `icon_size` (DIP, 36..72), `magnify` (bool), `magnify_size` (DIP, the hovered icon's size),
@@ -102,7 +102,7 @@ impl DockDoc {
         std::fs::create_dir_all(crate::config::dir())?;
         let body = toml::to_string(&self.t).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
         let tmp = path().with_extension("toml.tmp");
-        std::fs::write(&tmp, format!("# Hyalo Dock. Edited by the Hyalo settings app; read live by hyalo-dock.exe.\n\n{body}"))?;
+        std::fs::write(&tmp, format!("# Danger OS Dock. Edited by the Danger OS settings app; read live by DangerOS-Dock.exe.\n\n{body}"))?;
         std::fs::rename(&tmp, path())
     }
 

@@ -1,4 +1,4 @@
-//! Reading/writing widgets.toml and watching %APPDATA%\Hyalo with ReadDirectoryChangesW
+//! Reading/writing widgets.toml and watching %APPDATA%\DangerOS with ReadDirectoryChangesW
 //! (overlapped, signalled through an event the main loop waits on - no extra thread).
 
 use crate::model::Config;

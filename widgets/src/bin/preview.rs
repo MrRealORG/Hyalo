@@ -16,12 +16,12 @@ fn main() {
 #[cfg(not(windows))]
 mod imp {
     use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
-    use hyalo_widgets::glass::{self, BaseParams, BlurMap, Fit, Image};
-    use hyalo_widgets::model::*;
-    use hyalo_widgets::ui::{self, chrome, sample, Align, Canvas, Color, Preset, Text, Theme, R};
+    use danger_widgets::glass::{self, BaseParams, BlurMap, Fit, Image};
+    use danger_widgets::model::*;
+    use danger_widgets::ui::{self, chrome, sample, Align, Canvas, Color, Preset, Text, Theme, R};
     use std::collections::HashMap;
     use tiny_skia::*;
-    use hyalo_widgets::model::Size;
+    use danger_widgets::model::Size;
 
     struct Fonts {
         light: FontRef<'static>,
@@ -486,7 +486,7 @@ mod imp {
                     let r = R::new(0.0, 0.0, 48.0, 48.0);
                     c.fill_rrect_vgrad(r, 11.0, ui::rgb(a, 1.0), ui::rgb(b, 1.0));
                     let w = ui::rgb(0xFFFFFF, 0.95);
-                    use hyalo_widgets::ui::glyphs as g;
+                    use danger_widgets::ui::glyphs as g;
                     match kind {
                         "folder" => {
                             c.fill_rrect(R::new(10.0, 16.0, 28.0, 20.0), 3.0, w);
@@ -969,7 +969,7 @@ mod imp {
             d.save(&format!("{out}/v06-widgets-edit-mode.png"));
         }
 
-        // Gallery thumbnails, like `hyalo-widgets.exe --gallery`: each widget at 100 % with its
+        // Gallery thumbnails, like `DangerOS-Widgets.exe --gallery`: each widget at 100 % with its
         // shadow margin, composed over the wallpaper blur at the screen centre.
         if only.is_empty() || only == "gallery" {
             let dir = format!("{out}/gallery");
@@ -1010,7 +1010,7 @@ mod imp {
         {
             let mut d = Desk::sized(&fonts, false, 1340, 560);
             let th = ios(false);
-            d.label("Hyalo v0.7 — 3 New Animated Clocks  (Top: No-BG Floating Text  ·  Bottom: Glassy Card)", 42.0, 22.0, 17.0, false);
+            d.label("Danger OS v0.7 — 3 New Animated Clocks  (Top: No-BG Floating Text  ·  Bottom: Glassy Card)", 42.0, 22.0, 17.0, false);
             for (col, (st_id, lbl)) in [("kinetic", "Kinetic"), ("stacked", "Stacked"), ("horizon", "Horizon")].iter().enumerate() {
                 let x = 42.0 + (col as f32) * 424.0;
                 d.label(lbl, x + 8.0, 58.0, 13.0, false);
@@ -1031,7 +1031,7 @@ mod imp {
                     p.data.now.second = 38;
                 });
             }
-            d.save(&format!("{out}/hyalo-v0.7-clocks-preview.png"));
+            d.save(&format!("{out}/danger-v0.7-clocks-preview.png"));
         }
     }
 }

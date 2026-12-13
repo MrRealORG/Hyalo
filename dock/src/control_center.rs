@@ -8,7 +8,7 @@
 //!   - 5-Button Apple Quick Action Row: Lock, Sleep, Snip, Panel, Quit (crisp vector icons)
 
 use crate::core::{Backdrop, Style};
-use hyalo_ui::gfx::{Canvas, Col, Weight};
+use danger_ui::gfx::{Canvas, Col, Weight};
 use tiny_skia::PathBuilder;
 
 pub const CC_W: f32 = 332.0;
@@ -32,7 +32,7 @@ pub enum CcHit {
     Sleep,
     Snip,
     OpenSettings,
-    QuitHyalo,
+    QuitDangerOS,
 }
 
 #[derive(Clone, Debug)]
@@ -134,7 +134,7 @@ pub fn cc_hit(mx: f32, my: f32) -> Option<CcHit> {
             1 => Some(CcHit::Sleep),
             2 => Some(CcHit::Snip),
             3 => Some(CcHit::OpenSettings),
-            _ => Some(CcHit::QuitHyalo),
+            _ => Some(CcHit::QuitDangerOS),
         };
     }
     None
@@ -406,7 +406,7 @@ pub fn draw_control_center(cv: &mut Canvas, st: &ControlCenterState, style: Styl
         (CcHit::Sleep, "Sleep"),
         (CcHit::Snip, "Snip"),
         (CcHit::OpenSettings, "Panel"),
-        (CcHit::QuitHyalo, "Quit"),
+        (CcHit::QuitDangerOS, "Quit"),
     ]
     .iter()
     .enumerate()
@@ -414,7 +414,7 @@ pub fn draw_control_center(cv: &mut Canvas, st: &ControlCenterState, style: Styl
         let bx = x + pad + i as f32 * (ab_w + ab_gap);
         let hov = st.hover == Some(*hit);
         let bg = if hov {
-            if *hit == CcHit::QuitHyalo { Col::rgb(0xEF4444).a(0.90) } else { accent.a(0.85) }
+            if *hit == CcHit::QuitDangerOS { Col::rgb(0xEF4444).a(0.90) } else { accent.a(0.85) }
         } else {
             card_bg
         };
@@ -422,7 +422,7 @@ pub fn draw_control_center(cv: &mut Canvas, st: &ControlCenterState, style: Styl
         cv.stroke_rrect(bx + 0.5, ay + 0.5, ab_w - 1.0, 51.0, 14.0, 0.8, fg.a(0.10));
         let icx = bx + ab_w * 0.5;
         let icy = ay + 20.0;
-        let ic = if hov { Col::white(0.98) } else if *hit == CcHit::QuitHyalo { Col::rgb(0xFF7B89) } else { fg };
+        let ic = if hov { Col::white(0.98) } else if *hit == CcHit::QuitDangerOS { Col::rgb(0xFF7B89) } else { fg };
         match hit {
             CcHit::Lock => {
                 cv.stroke_rrect(icx - 3.6, icy - 6.5, 7.2, 6.5, 3.2, 1.5, ic);

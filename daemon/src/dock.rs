@@ -1,13 +1,13 @@
-//! v0.6: starts and stops hyalo-dock.exe (same folder as hyalo.exe) to match dock.toml, and
+//! v0.6: starts and stops DangerOS-Dock.exe (same folder as DangerOS.exe) to match dock.toml, and
 //! puts the Windows taskbar back if the dock ever dies while it had hidden it.
 //!
-//! Contract with hyalo-dock.exe:
-//!   - it reads %APPDATA%\Hyalo\dock.toml and reloads it when the file changes;
-//!   - it exits when the named event Local\HyaloDockQuit is set;
-//!   - before hiding the taskbar it writes %APPDATA%\Hyalo\taskbar-hidden.txt
+//! Contract with DangerOS-Dock.exe:
+//!   - it reads %APPDATA%\DangerOS\dock.toml and reloads it when the file changes;
+//!   - it exits when the named event Local\DangerOSDockQuit is set;
+//!   - before hiding the taskbar it writes %APPDATA%\DangerOS\taskbar-hidden.txt
 //!     ("autohide_was=0|1"), and deletes it after restoring the taskbar. If that file exists
 //!     while no dock runs, the taskbar must be restored (crash, kill, power loss).
-//!   - `hyalo-dock.exe --restore-taskbar` restores and exits (used by disable.cmd).
+//!   - `DangerOS-Dock.exe --restore-taskbar` restores and exits (used by disable.cmd).
 
 use crate::shared::wide;
 use std::path::PathBuf;
@@ -27,8 +27,8 @@ use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_SETSTATE, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, FindWindowW, IsWindowVisible, ShowWindow, SW_SHOWNA};
 
 const EVENT_MODIFY_STATE: u32 = 0x0002;
-pub const EXE: &str = "hyalo-dock.exe";
-const QUIT_EVENT: &str = "Local\\HyaloDockQuit";
+pub const EXE: &str = "DangerOS-Dock.exe";
+const QUIT_EVENT: &str = "Local\\DangerOSDockQuit";
 
 pub fn exe_path() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join(EXE))).unwrap_or_else(|| EXE.into())
@@ -42,7 +42,7 @@ pub fn marker_path() -> PathBuf {
     crate::config::dir().join("taskbar-hidden.txt")
 }
 
-/// Every hyalo-dock.exe in this session.
+/// Every DangerOS-Dock.exe in this session.
 pub fn pids() -> Vec<u32> {
     let mut out = vec![];
     unsafe {
@@ -151,7 +151,7 @@ impl Dock {
     pub fn on_exit(&mut self, want: bool) {
         let code = self.child.as_mut().and_then(|c| c.try_wait().ok().flatten()).map(|s| s.code().unwrap_or(-1));
         self.child = None;
-        hlog!("dock: hyalo-dock.exe exited (code {:?})", code);
+        hlog!("dock: DangerOS-Dock.exe exited (code {:?})", code);
         if marker_path().exists() {
             restore_taskbar("the dock exited without restoring it");
         }
@@ -182,7 +182,7 @@ impl Dock {
         if self.starts.len() >= 3 {
             self.gave_up = true;
             restore_taskbar("dock crash-loop guard");
-            hlog!("dock: hyalo-dock.exe exited 3 times in 2 minutes; not restarting it until the dock is re-enabled");
+            hlog!("dock: DangerOS-Dock.exe exited 3 times in 2 minutes; not restarting it until the dock is re-enabled");
             return;
         }
         signal(QUIT_EVENT, true);
@@ -261,7 +261,7 @@ pub fn default_apps() -> Vec<(String, String)> {
         }
     }
     if let Ok(me) = std::env::current_exe() {
-        out.push(("Hyalo Settings".into(), me.to_string_lossy().into_owned()));
+        out.push(("Danger OS Settings".into(), me.to_string_lossy().into_owned()));
     }
     out
 }

@@ -1,6 +1,6 @@
 //! Linux preview helpers (feature "png"): a stand-in wallpaper, a Gaussian-ish blur that plays
 //! the part of DWM's blur, and compositing of a window onto a desktop. Used by the settings
-//! preview example and the dock preview; never compiled into hyalo.exe.
+//! preview example and the dock preview; never compiled into DangerOS.exe.
 
 use tiny_skia::{Color, FillRule, GradientStop, LinearGradient, Mask, Paint, PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect, SpreadMode, Transform};
 

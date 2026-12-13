@@ -1,5 +1,5 @@
 //! The settings window: a borderless Win32 popup with DWM glass behind it (Windows 10: blur
-//! accent; Windows 11 22H2+: acrylic system backdrop). The UI itself (hyalo-ui) is drawn on the
+//! accent; Windows 11 22H2+: acrylic system backdrop). The UI itself (danger-ui) is drawn on the
 //! CPU into a premultiplied 32-bit DIB and blitted with BitBlt, which keeps per-pixel alpha, so
 //! translucent pixels show the glass.
 //!
@@ -8,10 +8,10 @@
 //! Performance page to refresh the live numbers.
 
 use crate::shared::wide;
-use hyalo_ui::app::{Action, Out, H, W};
-use hyalo_ui::core::{Cursor, Input, Key, UiState};
-use hyalo_ui::gfx::{Canvas, Fonts};
-use hyalo_ui::{App, Page};
+use danger_ui::app::{Action, Out, H, W};
+use danger_ui::core::{Cursor, Input, Key, UiState};
+use danger_ui::gfx::{Canvas, Fonts};
+use danger_ui::{App, Page};
 use std::cell::RefCell;
 use std::time::Instant;
 use windows::core::{w, PCWSTR, PWSTR};
@@ -45,7 +45,7 @@ fn gallery_dir() -> std::path::PathBuf {
 }
 
 fn widgets_exe() -> Option<std::path::PathBuf> {
-    let p = std::env::current_exe().ok()?.parent()?.join("hyalo-widgets.exe");
+    let p = std::env::current_exe().ok()?.parent()?.join("DangerOS-Widgets.exe");
     p.exists().then_some(p)
 }
 
@@ -72,7 +72,7 @@ fn load_thumbs() -> std::collections::HashMap<String, tiny_skia::Pixmap> {
 
 /// The look the thumbnails were rendered with must match widgets.toml (preset, accent, tint,
 /// opacity, corners); the engine writes the same line to gallery\stamp.txt.
-fn look_stamp(d: &hyalo_ui::widgets_cfg::WidgetsDoc) -> String {
+fn look_stamp(d: &danger_ui::widgets_cfg::WidgetsDoc) -> String {
     format!(
         "{}|{}|{}|{}|{}",
         d.get_str("preset", "auto").to_ascii_lowercase(),
@@ -83,11 +83,11 @@ fn look_stamp(d: &hyalo_ui::widgets_cfg::WidgetsDoc) -> String {
     )
 }
 
-fn thumbs_stale(d: &hyalo_ui::widgets_cfg::WidgetsDoc) -> bool {
+fn thumbs_stale(d: &danger_ui::widgets_cfg::WidgetsDoc) -> bool {
     std::fs::read_to_string(gallery_dir().join("stamp.txt")).map(|s| s.trim() != look_stamp(d)).unwrap_or(true)
 }
 
-/// Renders the gallery thumbnails in the background (hyalo-widgets.exe --gallery).
+/// Renders the gallery thumbnails in the background (DangerOS-Widgets.exe --gallery).
 static THUMBS_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn regen_thumbs(hwnd: HWND) {
@@ -116,7 +116,7 @@ fn city_search(hwnd: HWND, q: String) {
     let Some(exe) = widgets_exe() else { return };
     let h = hwnd.0 as isize;
     std::thread::spawn(move || {
-        let out = std::env::temp_dir().join("hyalo-geocode.txt");
+        let out = std::env::temp_dir().join("danger-geocode.txt");
         let _ = std::fs::remove_file(&out);
         run_hidden(&exe, &["--geocode", &q, &out.to_string_lossy()]);
         let text = std::fs::read_to_string(&out).unwrap_or_default();
@@ -132,13 +132,18 @@ fn city_search(hwnd: HWND, q: String) {
 }
 
 fn pick_folder(owner: HWND) -> Option<String> {
+    pick_folder_titled(owner, "Choose a folder of photos")
+}
+
+fn pick_folder_titled(owner: HWND, title: &str) -> Option<String> {
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let _ = dlg.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-        let _ = dlg.SetTitle(w!("Choose a folder of photos"));
+        let t = wide(title);
+        let _ = dlg.SetTitle(PCWSTR(t.as_ptr()));
         dlg.Show(owner).ok()?;
         let item = dlg.GetResult().ok()?;
         let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
@@ -148,7 +153,7 @@ fn pick_folder(owner: HWND) -> Option<String> {
     }
 }
 
-/// v0.6: app icons hyalo-dock.exe caches as PNGs (%APPDATA%\Hyalo\dock-icons\<key>.png).
+/// v0.6: app icons DangerOS-Dock.exe caches as PNGs (%APPDATA%\DangerOS\dock-icons\<key>.png).
 fn dock_icons_dir() -> std::path::PathBuf {
     crate::config::dir().join("dock-icons")
 }
@@ -178,7 +183,7 @@ fn round_window(hwnd: HWND, pw: i32, ph: i32, scale: f32) {
     if crate::os_build() >= 22000 {
         return;
     }
-    let d = (hyalo_ui::app::RADIUS * 2.0 * scale).round() as i32;
+    let d = (danger_ui::app::RADIUS * 2.0 * scale).round() as i32;
     unsafe {
         let rgn = windows::Win32::Graphics::Gdi::CreateRoundRectRgn(0, 0, pw + 1, ph + 1, d, d);
         if !rgn.is_invalid() {
@@ -229,6 +234,8 @@ struct Win {
     dock_pending: bool,
     icons_mtime: Option<std::time::SystemTime>,
     stats: crate::stats::Sampler,
+    /// Optimize page live numbers (dropped with the window: nothing is sampled while it is closed).
+    opt_sampler: crate::optimize::sys::Sampler,
     status_tick: u32,
 }
 
@@ -266,6 +273,7 @@ pub fn page_from_arg(s: &str) -> Option<Page> {
         "glass" | "explorer" => Some(Page::Glass),
         "widgets" => Some(Page::Widgets),
         "performance" | "perf" => Some(Page::Perf),
+        "optimize" | "optimise" | "boost" => Some(Page::Optimize),
         "about" => Some(Page::About),
         "dock" => Some(Page::Dock),
         "themes" | "theme" => Some(Page::Themes),
@@ -274,11 +282,11 @@ pub fn page_from_arg(s: &str) -> Option<Page> {
 }
 
 pub fn page_index(p: Page) -> usize {
-    hyalo_ui::app::PAGES.iter().position(|x| x.0 == p).unwrap_or(0)
+    danger_ui::app::PAGES.iter().position(|x| x.0 == p).unwrap_or(0)
 }
 
 pub fn page_at(i: usize) -> Option<Page> {
-    hyalo_ui::app::PAGES.get(i).map(|x| x.0)
+    danger_ui::app::PAGES.get(i).map(|x| x.0)
 }
 
 /// Opens the settings window (optionally on a page), or brings it to the front.
@@ -297,20 +305,21 @@ pub fn open_page(page: Option<Page>) {
         return;
     }
     let Some(fonts) = load_fonts() else {
-        crate::message_box("Hyalo could not load a font for its settings window.", MB_ICONERROR);
+        crate::message_box("Danger OS could not load a font for its settings window.", MB_ICONERROR);
         return;
     };
     let (cfg, wdoc, status) = crate::ui_snapshot();
     unsafe {
         let Ok(inst) = GetModuleHandleW(None) else { return };
-        let class = w!("HyaloSettingsWnd");
+        let class = w!("DangerOSSettingsWnd");
         let wc = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             style: CS_DROPSHADOW,
             lpfnWndProc: Some(wnd_proc),
             hInstance: inst.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-            hIcon: crate::icon::make(true),
+            hIcon: crate::icon::make_large(),
+            hIconSm: crate::icon::make(true),
             lpszClassName: class,
             ..Default::default()
         };
@@ -325,7 +334,7 @@ pub fn open_page(page: Option<Page>) {
         let Ok(hwnd) = CreateWindowExW(
             WS_EX_APPWINDOW,
             class,
-            w!("Hyalo"),
+            w!("Danger OS"),
             WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX,
             wa.left + 40,
             wa.top + 40,
@@ -382,6 +391,7 @@ pub fn open_page(page: Option<Page>) {
             dock_pending: false,
             icons_mtime: dock_icons_mtime(),
             stats: crate::stats::Sampler::default(),
+            opt_sampler: crate::optimize::sys::Sampler::default(),
             status_tick: 0,
         });
         win.make_dib();
@@ -405,7 +415,7 @@ pub fn close() {
 }
 
 /// The config changed outside the window (tray menu, file edit, battery): show it.
-pub fn external_config(cfg: &hyalo_ui::config::Config) {
+pub fn external_config(cfg: &danger_ui::config::Config) {
     with_win(|w| {
         if w.app.cfg != *cfg {
             w.app.cfg = cfg.clone();
@@ -417,7 +427,7 @@ pub fn external_config(cfg: &hyalo_ui::config::Config) {
 }
 
 /// dock.toml changed outside the window (for example "Keep in Dock" in the dock's menu).
-pub fn external_dock(doc: &hyalo_ui::dock_cfg::DockDoc) {
+pub fn external_dock(doc: &danger_ui::dock_cfg::DockDoc) {
     with_win(|w| {
         if w.app.ddoc != *doc && !w.dock_pending {
             w.app.ddoc = doc.clone();
@@ -429,7 +439,7 @@ pub fn external_dock(doc: &hyalo_ui::dock_cfg::DockDoc) {
 }
 
 /// widgets.toml changed outside the window (for example the widgets saved new positions).
-pub fn external_widgets(doc: &hyalo_ui::widgets_cfg::WidgetsDoc) {
+pub fn external_widgets(doc: &danger_ui::widgets_cfg::WidgetsDoc) {
     with_win(|w| {
         if w.app.wdoc != *doc && !w.widgets_pending {
             w.app.wdoc = doc.clone();
@@ -553,7 +563,7 @@ impl Win {
         let active0 = self.st.active;
         let edges = self.inp.pressed || self.inp.released || self.inp.wheel != 0.0 || !self.inp.chars.is_empty() || !self.inp.keys.is_empty();
         self.tick();
-        self.cursor = hyalo_ui::run_frame(&mut self.app, &mut self.cv, &self.inp, &mut self.st, false);
+        self.cursor = danger_ui::run_frame(&mut self.app, &mut self.cv, &self.inp, &mut self.st, false);
         self.inp.end_frame();
         let need = edges || self.st.dirty || hot0 != self.st.hot || active0.is_some() || self.st.active.is_some() || self.st.animating;
         self.st.dirty = false;
@@ -564,7 +574,7 @@ impl Win {
         crate::guard::count(crate::guard::C::Paint);
         self.st.force_reduce_motion = crate::guard::NO_ANIM.load(std::sync::atomic::Ordering::Relaxed);
         self.tick();
-        let cur = hyalo_ui::run_frame(&mut self.app, &mut self.cv, &self.inp, &mut self.st, true);
+        let cur = danger_ui::run_frame(&mut self.app, &mut self.cv, &self.inp, &mut self.st, true);
         self.cursor = cur;
         if !self.bits.is_null() {
             let len = (self.pw * self.ph * 4) as usize;
@@ -751,6 +761,17 @@ fn run_action(hwnd: HWND, a: Action) {
         Action::RestoreTaskbar => {
             crate::dock::restore_taskbar("settings: Show it now");
             refresh_status();
+        }
+        Action::Opt(danger_ui::optimize::Cmd::DiskPick) => {
+            if let Some(p) = pick_folder_titled(hwnd, "Choose a folder to analyze") {
+                with_win(|w| w.app.opt.disk_root = p);
+                invalidate(hwnd);
+            }
+        }
+        Action::Opt(c) => {
+            let build = crate::os_build();
+            with_win(|w| crate::optimize::run(c, &mut w.app.opt, hwnd, build));
+            invalidate(hwnd);
         }
         Action::RefreshThumbs => regen_thumbs(hwnd),
         Action::CitySearch(q) => city_search(hwnd, q),
@@ -956,12 +977,17 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                 }
                 TIMER_STATUS => {
                     // Live numbers on the Performance page (1 s); status elsewhere every 3 s.
-                    let (perf, tick) = with_win(|w| {
+                    let (perf, tick, opt) = with_win(|w| {
                         w.status_tick = w.status_tick.wrapping_add(1);
-                        (w.app.page == Page::Perf, w.status_tick)
+                        (w.app.page == Page::Perf, w.status_tick, w.app.page == Page::Optimize)
                     })
-                    .unwrap_or((false, 0));
+                    .unwrap_or((false, 0, false));
                     let visible = IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool();
+                    if visible && opt {
+                        crate::guard::count(crate::guard::C::Stats);
+                        with_win(|w| crate::optimize::sample(&mut w.opt_sampler, &mut w.app.opt, tick));
+                        invalidate(hwnd);
+                    }
                     if visible && perf {
                         crate::guard::count(crate::guard::C::Stats);
                         let s = with_win(|w| w.stats.sample()).unwrap_or_default();
@@ -995,6 +1021,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             THUMB_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
             let t = load_thumbs();
             with_win(|w| w.app.thumbs = t);
+            invalidate(hwnd);
+            LRESULT(0)
+        }
+        crate::optimize::WM_APP_OPT => {
+            with_win(|w| crate::optimize::drain(&mut w.app.opt));
             invalidate(hwnd);
             LRESULT(0)
         }

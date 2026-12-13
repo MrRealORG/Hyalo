@@ -1,5 +1,5 @@
-# %APPDATA%\Hyalo\config.toml  (created automatically on first run)
-# Easier: left-click the Hyalo tray icon to open the settings window. Hand edits are picked up live.
+# %APPDATA%\DangerOS\config.toml  (created automatically on first run)
+# Easier: left-click the Danger OS tray icon to open the settings window. Hand edits are picked up live.
 # Values below are the v0.6 defaults (the "Gallery Dark" Explorer look).
 
 enabled = true
@@ -48,5 +48,5 @@ collapse_ribbon = true
 # Settings -> Themes: gallery | clear | frost | midnight | custom
 theme = "gallery"
 
-# Desktop widgets are configured in %APPDATA%\Hyalo\widgets.toml, the dock in
-# %APPDATA%\Hyalo\dock.toml (both also from the settings window).
+# Desktop widgets are configured in %APPDATA%\DangerOS\widgets.toml, the dock in
+# %APPDATA%\DangerOS\dock.toml (both also from the settings window).

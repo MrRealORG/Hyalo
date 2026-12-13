@@ -1,4 +1,4 @@
-//! hyalo-dock.exe: the Windows host.
+//! DangerOS-Dock.exe: the Windows host.
 //!
 //! * One per-pixel-alpha layered window (WS_EX_LAYERED | TOPMOST | TOOLWINDOW | NOACTIVATE),
 //!   presented with UpdateLayeredWindow from a CPU-drawn premultiplied bitmap. Transparent
@@ -8,10 +8,10 @@
 //!   rebuilds the wallpaper blur. Animations run on a ~60 fps timer only while something moves
 //!   (springs settle exactly), so a dock you are not touching costs 0 % CPU.
 //! * Taskbar: "hide" sets the taskbar to auto-hide and hides its windows, with the previous
-//!   state written to %APPDATA%\Hyalo\taskbar-hidden.txt first; every exit path (quit, crash,
-//!   panic, session end) restores it, and hyalo.exe / disable.cmd restore it from that file if the
+//!   state written to %APPDATA%\DangerOS\taskbar-hidden.txt first; every exit path (quit, crash,
+//!   panic, session end) restores it, and DangerOS.exe / disable.cmd restore it from that file if the
 //!   dock dies. "glass" sets a blur accent on the taskbar windows and re-applies it on events.
-//! * Guards: a 10 s CPU watchdog (as in the other Hyalo processes), rate-limited log.
+//! * Guards: a 10 s CPU watchdog (as in the other Danger OS processes), rate-limited log.
 
 use crate::core::{
     draw_hover_preview, hover_preview_hit, hover_preview_size, hover_preview_thumb_rect, menu_hit, menu_size, Backdrop,
@@ -23,8 +23,8 @@ use crate::calendar_pop::{self, CalHit, CalendarState, CAL_H, CAL_MARGIN, CAL_W}
 use crate::island::{self, IslandHit, IslandNotif, IslandState, ISLAND_H, ISLAND_MARGIN, ISLAND_W};
 use crate::control_center::{self, CcHit, ControlCenterState, CC_H, CC_MARGIN, CC_W};
 use crate::topbar::{self, TopBarState, TopHit, TOPBAR_H};
-use hyalo_ui::dock_cfg::DockDoc;
-use hyalo_ui::gfx::{Canvas, Col, Fonts};
+use danger_ui::dock_cfg::DockDoc;
+use danger_ui::gfx::{Canvas, Col, Fonts};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -71,10 +71,10 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 // ==============================================================================================
-// Log (rate-limited, size-capped; %APPDATA%\Hyalo\dock.log)
+// Log (rate-limited, size-capped; %APPDATA%\DangerOS\dock.log)
 // ==============================================================================================
 fn dir() -> PathBuf {
-    hyalo_ui::config::dir()
+    danger_ui::config::dir()
 }
 
 static LOG_SEC: AtomicU32 = AtomicU32::new(0);
@@ -258,7 +258,7 @@ mod taskbar {
     }
 }
 
-/// `hyalo-dock.exe --restore-taskbar` (disable.cmd, uninstall).
+/// `DangerOS-Dock.exe --restore-taskbar` (disable.cmd, uninstall).
 fn restore_only() {
     taskbar::restore("--restore-taskbar");
 }
@@ -270,7 +270,7 @@ unsafe extern "system" fn on_crash(_e: *const EXCEPTION_POINTERS) -> i32 {
 }
 
 // ==============================================================================================
-// Icons (IShellItemImageFactory, cached as PNG in %APPDATA%\Hyalo\dock-icons)
+// Icons (IShellItemImageFactory, cached as PNG in %APPDATA%\DangerOS\dock-icons)
 // ==============================================================================================
 mod icons {
     use super::*;
@@ -378,7 +378,7 @@ mod icons {
     /// Icon for `path` from the PNG cache, or extracted (and cached) now. `key_path` is the
     /// string the settings app looks the icon up by (the dock.toml path, or "::downloads").
     pub fn get(key_path: &str, shell_path: &str) -> Option<Pixmap> {
-        let file = cache_dir().join(format!("{}.png", hyalo_ui::app::icon_key(key_path)));
+        let file = cache_dir().join(format!("{}.png", danger_ui::app::icon_key(key_path)));
         let src_m = std::fs::metadata(shell_path).and_then(|m| m.modified()).ok();
         let cache_m = std::fs::metadata(&file).and_then(|m| m.modified()).ok();
         let fresh = match (cache_m, src_m) {
@@ -652,7 +652,7 @@ fn is_app_window(h: HWND, own: HWND) -> bool {
         let mut cls = [0u16; 64];
         let n = GetClassNameW(h, &mut cls) as usize;
         let c = String::from_utf16_lossy(&cls[..n]);
-        if matches!(c.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "HyaloDockWnd" | "HyaloDockMenu" | "HyaloDockEdge") {
+        if matches!(c.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "DangerOSDockWnd" | "DangerOSDockMenu" | "DangerOSDockEdge") {
             return false;
         }
         GetWindowTextLengthW(h) > 0
@@ -739,7 +739,7 @@ fn target_of(path: &str) -> String {
 /// FileDescription from the exe's version info, else its file name.
 fn app_name(exe: &str) -> String {
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
-    let stem = hyalo_ui::dock_cfg::name_from_path(exe);
+    let stem = danger_ui::dock_cfg::name_from_path(exe);
     unsafe {
         let p = HSTRING::from(exe);
         let n = GetFileVersionInfoSizeW(&p, None);
@@ -1142,7 +1142,7 @@ impl Host {
                 if pinned.contains(&w.exe) || seen.contains(&w.exe) {
                     continue;
                 }
-                if w.exe.ends_with("\\hyalo.exe") || w.exe.ends_with("\\hyalo-dock.exe") || w.exe.ends_with("\\hyalo-widgets.exe") {
+                if w.exe.ends_with("\\DangerOS.exe") || w.exe.ends_with("\\DangerOS-Dock.exe") || w.exe.ends_with("\\DangerOS-Widgets.exe") {
                     continue;
                 }
                 seen.push(w.exe.clone());
@@ -1210,7 +1210,7 @@ impl Host {
         let mut now: Vec<String> = vec![];
         if self.doc.get_bool("show_running", true) {
             for w in &self.wins {
-                if !pinned.contains(&w.exe) && !now.contains(&w.exe) && !w.exe.ends_with("\\hyalo.exe") && !w.exe.ends_with("\\hyalo-dock.exe") && !w.exe.ends_with("\\hyalo-widgets.exe") {
+                if !pinned.contains(&w.exe) && !now.contains(&w.exe) && !w.exe.ends_with("\\DangerOS.exe") && !w.exe.ends_with("\\DangerOS-Dock.exe") && !w.exe.ends_with("\\DangerOS-Widgets.exe") {
                     now.push(w.exe.clone());
                 }
             }
@@ -1561,8 +1561,8 @@ impl Host {
             let inst = GetModuleHandleW(None).unwrap_or_default();
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-                w!("HyaloDockMenu"),
-                w!("Hyalo Dock menu"),
+                w!("DangerOSDockMenu"),
+                w!("Danger OS Dock menu"),
                 WS_POPUP,
                 x,
                 y,
@@ -1683,7 +1683,7 @@ impl Host {
                 self.save_doc(d);
             }
             22 => {
-                if let Some(exe) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("hyalo.exe"))) {
+                if let Some(exe) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("DangerOS.exe"))) {
                     shell_open(&exe.to_string_lossy(), "--settings dock");
                 }
             }
@@ -1711,7 +1711,7 @@ impl Host {
     fn apply_doc(&mut self, d: DockDoc) {
         let first = self.tb_mode.is_empty();
         self.doc = d;
-        self.accent = hyalo_ui::config::parse_hex(&hyalo_ui::config::load_accent()).map(Col::rgb).unwrap_or(Col::rgb(0x4C8DFF));
+        self.accent = danger_ui::config::parse_hex(&danger_ui::config::load_accent()).map(Col::rgb).unwrap_or(Col::rgb(0x4C8DFF));
         // taskbar mode transitions
         let want = if self.doc.enabled() { self.doc.taskbar() } else if self.doc.taskbar() == "glass" { "glass".into() } else { "keep".into() };
         if want != self.tb_mode || first {
@@ -1751,7 +1751,7 @@ impl Host {
     }
 
     fn apply_glass(&mut self) {
-        let tint = hyalo_ui::config::parse_hex(&self.doc.get_str("taskbar_tint", "#1A1826")).unwrap_or(0x1A1826);
+        let tint = danger_ui::config::parse_hex(&self.doc.get_str("taskbar_tint", "#1A1826")).unwrap_or(0x1A1826);
         let op = self.doc.get_int("taskbar_opacity", 60).clamp(0, 100) as u32;
         if !taskbar::glass(tint, op) {
             dlog!("taskbar: SetWindowCompositionAttribute failed");
@@ -1833,8 +1833,8 @@ impl Host {
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                w!("HyaloDockPreview"),
-                w!("Hyalo Preview"),
+                w!("DangerOSDockPreview"),
+                w!("Danger OS Preview"),
                 WS_POPUP,
                 x,
                 y,
@@ -1980,8 +1980,8 @@ impl Host {
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-                w!("HyaloSpotlight"),
-                w!("Hyalo Spotlight"),
+                w!("DangerOSSpotlight"),
+                w!("Danger OS Spotlight"),
                 WS_POPUP,
                 x,
                 y,
@@ -2124,9 +2124,9 @@ impl Host {
                 "restart" => { shell_open("shutdown.exe", "/r /t 0"); }
                 "shutdown" => { shell_open("shutdown.exe", "/s /t 0"); }
                 "empty_bin" => unsafe { let _ = SHEmptyRecycleBinW(None, None, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND); },
-                "hyalo_settings" => {
+                "danger_settings" => {
                     if let Ok(exe) = std::env::current_exe() {
-                        if let Some(p) = exe.parent().map(|d| d.join("hyalo.exe")) {
+                        if let Some(p) = exe.parent().map(|d| d.join("DangerOS.exe")) {
                             shell_open(&p.to_string_lossy(), "--settings");
                         }
                     }
@@ -2168,7 +2168,7 @@ impl Host {
                     }
                 }
             }
-            let name = hyalo_ui::dock_cfg::name_from_path(&path);
+            let name = danger_ui::dock_cfg::name_from_path(&path);
             d.add_app(&name, &path);
             pinned_any = true;
         }
@@ -2317,8 +2317,8 @@ impl Host {
             let eh = unsafe {
                 CreateWindowExW(
                     WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                    w!("HyaloIslandEdge"),
-                    w!("Hyalo Island Edge"),
+                    w!("DangerOSIslandEdge"),
+                    w!("Danger OS Island Edge"),
                     WS_POPUP,
                     ex,
                     ey,
@@ -2411,8 +2411,8 @@ impl Host {
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                w!("HyaloIsland"),
-                w!("Hyalo Island"),
+                w!("DangerOSIsland"),
+                w!("Danger OS Island"),
                 WS_POPUP,
                 x,
                 y,
@@ -2635,8 +2635,8 @@ impl Host {
             let eh = unsafe {
                 CreateWindowExW(
                     WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                    w!("HyaloTopEdge"),
-                    w!("Hyalo Top Edge"),
+                    w!("DangerOSTopEdge"),
+                    w!("Danger OS Top Edge"),
                     WS_POPUP,
                     self.mon.left,
                     self.mon.top,
@@ -2679,8 +2679,8 @@ impl Host {
             let hwnd = unsafe {
                 CreateWindowExW(
                     WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                    w!("HyaloTopBar"),
-                    w!("Hyalo Top Bar"),
+                    w!("DangerOSTopBar"),
+                    w!("Danger OS Top Bar"),
                     WS_POPUP,
                     x,
                     y,
@@ -2908,8 +2908,8 @@ impl Host {
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-                w!("HyaloControlCenter"),
-                w!("Hyalo Control Center"),
+                w!("DangerOSControlCenter"),
+                w!("Danger OS Control Center"),
                 WS_POPUP,
                 x,
                 y,
@@ -3007,7 +3007,7 @@ impl Host {
                 self.close_control_center();
                 if let Ok(exe) = std::env::current_exe() {
                     if let Some(dir) = exe.parent() {
-                        let ui_exe = dir.join("hyalo.exe");
+                        let ui_exe = dir.join("DangerOS.exe");
                         if ui_exe.exists() {
                             let _ = std::process::Command::new(ui_exe).spawn();
                         }
@@ -3074,7 +3074,7 @@ impl Host {
                 self.close_control_center();
                 self.topbar_click(TopHit::Snip);
             }
-            CcHit::QuitHyalo => {
+            CcHit::QuitDangerOS => {
                 // Cleanly close Dock, Top Bar, and restore Windows taskbar!
                 self.close_control_center();
                 self.shutdown("quit from control center");
@@ -3126,8 +3126,8 @@ impl Host {
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-                w!("HyaloCalendar"),
-                w!("Hyalo Calendar"),
+                w!("DangerOSCalendar"),
+                w!("Danger OS Calendar"),
                 WS_POPUP,
                 x,
                 y,
@@ -3223,7 +3223,7 @@ impl Host {
 
     fn topbar_click(&mut self, hit: TopHit) {
         match hit {
-            TopHit::HyaloMenu => {
+            TopHit::DangerOSMenu => {
                 self.toggle_control_center();
             }
             TopHit::ActiveApp => {}
@@ -3301,8 +3301,8 @@ impl Host {
                 let h = unsafe {
                     CreateWindowExW(
                         WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                        w!("HyaloCorner"),
-                        w!("Hyalo Corner"),
+                        w!("DangerOSCorner"),
+                        w!("Danger OS Corner"),
                         WS_POPUP,
                         x,
                         y,
@@ -3401,7 +3401,7 @@ impl Host {
         self.scans = 0;
         let storm = fps > 75.0 || sps > 20.0;
         if pct > 15.0 || storm {
-            dlog!("watchdog: dock cpu {pct:.1}% (machine) per second: frames={fps:.1} scans={sps:.1}{}", if storm { "  <- Hyalo hot path" } else { "" });
+            dlog!("watchdog: dock cpu {pct:.1}% (machine) per second: frames={fps:.1} scans={sps:.1}{}", if storm { "  <- Danger OS hot path" } else { "" });
         }
         if pct > 15.0 && fps > 75.0 && !self.force_reduce {
             self.force_reduce = true;
@@ -3653,10 +3653,10 @@ unsafe extern "system" fn dock_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                             h.paint_calendar();
                         }
                         // Check 1-click "Test Dynamic Island Notification" trigger file
-                        let test_p = hyalo_ui::config::dir().join("island_test.txt");
+                        let test_p = danger_ui::config::dir().join("island_test.txt");
                         if let Ok(raw) = std::fs::read_to_string(&test_p) {
                             let _ = std::fs::remove_file(&test_p);
-                            let (t, b) = raw.split_once('|').unwrap_or(("Hyalo Dynamic Island", raw.trim()));
+                            let (t, b) = raw.split_once('|').unwrap_or(("Danger OS Dynamic Island", raw.trim()));
                             h.push_island_notif(t.trim(), b.trim());
                         }
                         // Detect active Windows 10/11 toast notification window ("New notification")
@@ -4583,7 +4583,7 @@ pub fn main() {
     }
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let _ = CreateMutexW(None, true, w!("Local\\HyaloDock_v1"));
+        let _ = CreateMutexW(None, true, w!("Local\\DangerOSDock_v1"));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return;
         }
@@ -4594,7 +4594,7 @@ pub fn main() {
         log(&format!("panic: {info}"));
         taskbar::restore("panic");
     }));
-    dlog!("hyalo-dock {} starting", env!("CARGO_PKG_VERSION"));
+    dlog!("danger-dock {} starting", env!("CARGO_PKG_VERSION"));
     let (doc, exists) = DockDoc::load();
     if !exists {
         dlog!("no dock.toml; nothing to do");
@@ -4610,25 +4610,25 @@ pub fn main() {
         dlog!("no UI font found");
         return;
     };
-    register_class(w!("HyaloDockWnd"), Some(dock_proc));
-    register_class(w!("HyaloDockEdge"), Some(edge_proc));
-    register_class(w!("HyaloDockMenu"), Some(menu_proc));
-    register_class(w!("HyaloDockPreview"), Some(preview_proc));
-    register_class(w!("HyaloSpotlight"), Some(spotlight_proc));
-    register_class(w!("HyaloTopBar"), Some(topbar_proc));
-    register_class(w!("HyaloCorner"), Some(corner_proc));
-    register_class(w!("HyaloControlCenter"), Some(cc_proc));
-    register_class(w!("HyaloTopEdge"), Some(top_edge_proc));
-    register_class(w!("HyaloCalendar"), Some(cal_proc));
-    register_class(w!("HyaloIslandEdge"), Some(island_edge_proc));
-    register_class(w!("HyaloIsland"), Some(island_proc));
+    register_class(w!("DangerOSDockWnd"), Some(dock_proc));
+    register_class(w!("DangerOSDockEdge"), Some(edge_proc));
+    register_class(w!("DangerOSDockMenu"), Some(menu_proc));
+    register_class(w!("DangerOSDockPreview"), Some(preview_proc));
+    register_class(w!("DangerOSSpotlight"), Some(spotlight_proc));
+    register_class(w!("DangerOSTopBar"), Some(topbar_proc));
+    register_class(w!("DangerOSCorner"), Some(corner_proc));
+    register_class(w!("DangerOSControlCenter"), Some(cc_proc));
+    register_class(w!("DangerOSTopEdge"), Some(top_edge_proc));
+    register_class(w!("DangerOSCalendar"), Some(cal_proc));
+    register_class(w!("DangerOSIslandEdge"), Some(island_edge_proc));
+    register_class(w!("DangerOSIsland"), Some(island_proc));
     let inst = unsafe { GetModuleHandleW(None).unwrap_or_default() };
     let hwnd = unsafe {
-        CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, w!("HyaloDockWnd"), w!("Hyalo Dock"), WS_POPUP, 0, 0, 1, 1, None, None, inst, None)
+        CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, w!("DangerOSDockWnd"), w!("Danger OS Dock"), WS_POPUP, 0, 0, 1, 1, None, None, inst, None)
             .unwrap_or_default()
     };
     let edge = unsafe {
-        CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, w!("HyaloDockEdge"), w!("Hyalo Dock edge"), WS_POPUP, 0, 0, 1, 1, None, None, inst, None)
+        CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, w!("DangerOSDockEdge"), w!("Danger OS Dock edge"), WS_POPUP, 0, 0, 1, 1, None, None, inst, None)
             .unwrap_or_default()
     };
     if hwnd.is_invalid() {
@@ -4672,7 +4672,7 @@ pub fn main() {
         taskbar_created,
         tb_mode: String::new(),
         hooks: vec![],
-        accent: Col::rgb(0x4C8DFF),
+        accent: Col::rgb(0x5E5CE6),
         rehide_count: (Instant::now(), 0),
         frames: 0,
         scans: 0,
@@ -4727,13 +4727,13 @@ pub fn main() {
     });
 
     // message loop: also wakes on dock.toml changes and the quit event
-    let quit_ev = unsafe { CreateEventW(None, true, false, w!("Local\\HyaloDockQuit")).unwrap_or_default() };
+    let quit_ev = unsafe { CreateEventW(None, true, false, w!("Local\\DangerOSDockQuit")).unwrap_or_default() };
     let d = wide(&dir().to_string_lossy());
     let mut watch = unsafe {
         FindFirstChangeNotificationW(PCWSTR(d.as_ptr()), false, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME).unwrap_or_default()
     };
-    let mtime = || std::fs::metadata(hyalo_ui::dock_cfg::path()).and_then(|m| m.modified()).ok();
-    let accent_mtime = || std::fs::metadata(hyalo_ui::config::path()).and_then(|m| m.modified()).ok();
+    let mtime = || std::fs::metadata(danger_ui::dock_cfg::path()).and_then(|m| m.modified()).ok();
+    let accent_mtime = || std::fs::metadata(danger_ui::config::path()).and_then(|m| m.modified()).ok();
     let mut last = mtime();
     let mut last_acc = accent_mtime();
     let mut msg = MSG::default();

@@ -1,4 +1,4 @@
-//! Config contract (%APPDATA%\Hyalo\widgets.toml, format version 6) and the live data each
+//! Config contract (%APPDATA%\DangerOS\widgets.toml, format version 6) and the live data each
 //! widget shows. Platform independent: the Windows engine and the Linux preview renderer both
 //! use it. v0.4 files (no `version` key) are read too and migrated by the engine.
 
@@ -619,7 +619,7 @@ pub fn default_config_text(work: (i32, i32, i32, i32), dpi_scale: f32) -> String
     push("media", "medium", cell(0.0, 6.0), true, "");
     // Off by default; switch on in the gallery or set visible = true.
     let x2 = (x0 - px(2.0 * CELL + 2.0 * GAP)).max(l + m);
-    push("todo", "small", (x2, y0), false, "todos = [\n  { text = \"Try Hyalo widgets\", done = true },\n  { text = \"Right-click a widget\", done = false },\n]\n");
+    push("todo", "small", (x2, y0), false, "todos = [\n  { text = \"Try Danger OS widgets\", done = true },\n  { text = \"Right-click a widget\", done = false },\n]\n");
     push("timer", "small", (x2, y0 + px(2.0 * PITCH)), false, "mode = \"pomodoro\"\nminutes = 25\nbreak_minutes = 5\n");
     push(
         "launcher",
@@ -631,7 +631,7 @@ pub fn default_config_text(work: (i32, i32, i32, i32), dpi_scale: f32) -> String
     out
 }
 
-const DEFAULT_HEADER: &str = r##"# Hyalo widgets (format 6). Edited by the Hyalo settings app and by the widgets themselves
+const DEFAULT_HEADER: &str = r##"# Danger OS widgets (format 6). Edited by the Danger OS settings app and by the widgets themselves
 # (right-click a widget); hand edits are picked up live.
 # Positions (x, y) are physical screen pixels. size = "small" | "medium" | "large".
 version = 6

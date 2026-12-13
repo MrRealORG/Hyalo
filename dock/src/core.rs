@@ -1,5 +1,5 @@
 //! The dock itself, independent of the OS: items, magnification physics, layout, hit-testing
-//! and drawing (tiny-skia through hyalo-ui's canvas). hyalo-dock.exe feeds it pointer events
+//! and drawing (tiny-skia through danger-ui's canvas). DangerOS-Dock.exe feeds it pointer events
 //! and presents the pixels with UpdateLayeredWindow; the Linux preview renders the same frames
 //! to PNG.
 //!
@@ -7,7 +7,7 @@
 //! window; magnified icons grow upward out of it, into transparent pixels (which a layered
 //! window does not hit-test, so the desktop under them stays clickable).
 
-use hyalo_ui::gfx::{Canvas, Col, Weight};
+use danger_ui::gfx::{Canvas, Col, Weight};
 use tiny_skia::{Pixmap, Transform};
 
 // ------------------------------------------------------------------------------------------
@@ -315,7 +315,7 @@ impl Dock {
                 let t = (i as f32 + 1.0) / n as f32;
                 let g = spread * t;
                 let aa = (a * (1.0 - t) * (1.0 - t) * 0.9 + a * 0.02) / n as f32 * 2.2;
-                if let Some(p) = hyalo_ui::gfx::rrect_path(m - g, m - g + dy, w0 + 2.0 * g, ph + 2.0 * g, r + g) {
+                if let Some(p) = danger_ui::gfx::rrect_path(m - g, m - g + dy, w0 + 2.0 * g, ph + 2.0 * g, r + g) {
                     let mut paint = tiny_skia::Paint::default();
                     paint.set_color(tiny_skia::Color::from_rgba(0.0, 0.0, 0.0, aa.clamp(0.0, 1.0)).unwrap());
                     paint.anti_alias = true;
@@ -758,7 +758,7 @@ pub fn draw_menu(cv: &mut Canvas, items: &[MenuItem], hover: Option<usize>, styl
             if it.checked {
                 let cx = x + 15.0;
                 let cy = ry + rh / 2.0;
-                hyalo_ui::icons::draw(cv, hyalo_ui::icons::Icon::Check, cx - 6.0, cy - 6.0, 12.0, if hov { Col::white(1.0) } else { accent });
+                danger_ui::icons::draw(cv, danger_ui::icons::Icon::Check, cx - 6.0, cy - 6.0, 12.0, if hov { Col::white(1.0) } else { accent });
             }
         }
         ry += rh;

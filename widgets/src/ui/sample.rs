@@ -172,7 +172,7 @@ pub fn data(now: LocalTime) -> Data {
         clipboard: vec![
             "https://open-meteo.com/en/docs".into(),
             "Meeting moved to 3:30 — same room".into(),
-            "hyalo-widgets.exe --gallery".into(),
+            "DangerOS-Widgets.exe --gallery".into(),
             "#0A84FF".into(),
             "Thanks, see you Thursday!".into(),
         ],

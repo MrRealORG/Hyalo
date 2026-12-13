@@ -1,7 +1,7 @@
 /*
- * hyalo_glass.dll - Hyalo's in-Explorer glass engine (v0.6).
+ * danger_glass.dll - Danger OS's in-Explorer glass engine (v0.6).
  *
- * Copyright (c) 2026 Hyalo contributors. MIT License (see LICENSE).
+ * Copyright (c) 2026 Danger OS contributors. MIT License (see LICENSE).
  * Technique informed by studying ExplorerBlurMica (Maplespe, LGPL-3.0); no ExplorerBlurMica code is used.
  * Uses MinHook (BSD-2-Clause, see third_party/minhook/LICENSE.txt).
  *
@@ -52,7 +52,7 @@
  *   - Readability: a soft 1 px shadow under glass text; "auto" tint keeps a minimum strength.
  *   - Live updates are cheap: tint/opacity/material changes only re-set the accent (no repaint).
  *
- * Diagnostics: %APPDATA%\Hyalo\hyalo.log (shared with hyalo.exe). Only rare events are logged
+ * Diagnostics: %APPDATA%\DangerOS\dangeros.log (shared with DangerOS.exe). Only rare events are logged
  * (load, hooks, windows, first hit of each technique), never per paint.
  */
 #ifndef WIN32_LEAN_AND_MEAN
@@ -75,7 +75,7 @@
 #include <cwchar>
 
 #include "MinHook.h"
-#include "hyalo_shared.h"
+#include "danger_shared.h"
 
 // ---------------------------------------------------------------------------------------------
 // Constants not present in every SDK / mingw header set
@@ -138,7 +138,7 @@ std::atomic<bool> g_glassText{false};    // glass_text && text hooks OK
 std::atomic<bool> g_dark{false};         // apps use dark theme
 std::atomic<uint32_t> g_paintTint{0};    // premultiplied BGRA painted under content, 0 = fully clear
 std::atomic<HTHEME> g_textTheme{nullptr};
-std::atomic<uint32_t> g_partsOff{0};     // HYALO_PART_* switched off
+std::atomic<uint32_t> g_partsOff{0};     // DANGER_PART_* switched off
 std::atomic<bool> g_glassTitle{false};   // Windows 10 glass title band
 std::atomic<bool> g_readability{false};  // text shadow
 inline bool PartOn(uint32_t bit) { return (g_partsOff.load(std::memory_order_relaxed) & bit) == 0; }
@@ -163,16 +163,16 @@ RemoveWindowSubclass_t g_RemoveWindowSubclass = nullptr;
 inline bool IsWin10() { return g_build < 22000; }
 
 SRWLOCK g_cfgLock = SRWLOCK_INIT;
-HyaloSharedConfig g_cfg{};
+DangerOSSharedConfig g_cfg{};
 bool g_haveCfg = false;
 
 HANDLE g_map = nullptr;
-const HyaloSharedConfig* g_view = nullptr;
+const DangerOSSharedConfig* g_view = nullptr;
 
 // ---------------------------------------------------------------------------------------------
 // v0.4.1 CPU guard: per-feature counters (relaxed atomics, a few ns each) read by the watchdog
 // in Worker every 10 s. They are logged only when something looks abnormal, so a runaway path
-// shows up in hyalo.log by name. Backoff flags switch the offending feature off for the rest of
+// shows up in dangeros.log by name. Backoff flags switch the offending feature off for the rest of
 // this Explorer process (until Explorer restarts or the settings are changed by the user).
 // ---------------------------------------------------------------------------------------------
 enum Ctr : int {
@@ -208,7 +208,7 @@ std::atomic<bool> g_offClear{false};      // backoff: no background clearing / g
 std::atomic<DWORD> g_applyGapMs{40};      // minimum gap between reload-driven applies
 
 // ---------------------------------------------------------------------------------------------
-// Log: %APPDATA%\Hyalo\hyalo.log. Rare events only. Each line is one appended WriteFile.
+// Log: %APPDATA%\DangerOS\dangeros.log. Rare events only. Each line is one appended WriteFile.
 // ---------------------------------------------------------------------------------------------
 wchar_t g_logPath[MAX_PATH] = {};
 SRWLOCK g_logLock = SRWLOCK_INIT;
@@ -219,9 +219,9 @@ void InitLogPath() {
     const DWORD n = GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH);
     if (n == 0 || n >= MAX_PATH - 32) return;
     wchar_t dir[MAX_PATH];
-    swprintf(dir, MAX_PATH, L"%ls\\Hyalo", appdata);
+    swprintf(dir, MAX_PATH, L"%ls\\DangerOS", appdata);
     CreateDirectoryW(dir, nullptr);
-    swprintf(g_logPath, MAX_PATH, L"%ls\\hyalo.log", dir);
+    swprintf(g_logPath, MAX_PATH, L"%ls\\dangeros.log", dir);
 }
 
 std::atomic<bool> g_logFull{false};
@@ -529,7 +529,7 @@ bool IsNavPaneWindow(HWND hwnd) {
 PaintKind ClassifyPaintWindow(HWND hwnd) {
     wchar_t cls[64];
     if (GetClassNameW(hwnd, cls, 64) <= 0) return PK_NONE;
-    const bool nav = PartOn(HYALO_PART_NAVPANE), ribbon = PartOn(HYALO_PART_RIBBON), addr = PartOn(HYALO_PART_ADDRESS);
+    const bool nav = PartOn(DANGER_PART_NAVPANE), ribbon = PartOn(DANGER_PART_RIBBON), addr = PartOn(DANGER_PART_ADDRESS);
     if (!nav && (wcscmp(cls, L"SysTreeView32") == 0 || wcscmp(cls, L"NamespaceTreeControl") == 0)) return PK_NONE;
     if (!ribbon && (wcscmp(cls, L"NetUIHWND") == 0 || wcsncmp(cls, L"UIRibbon", 8) == 0)) return PK_NONE;
     static const wchar_t* const addrCls[] = {L"msctls_progress32", L"Breadcrumb Parent", L"ComboBoxEx32", L"ComboBox",
@@ -589,28 +589,28 @@ DWORD GetBuild(DWORD* ubrOut) {
     return vi.dwBuildNumber;
 }
 
-bool ReadSharedConfig(HyaloSharedConfig* out) {
+bool ReadSharedConfig(DangerOSSharedConfig* out) {
     if (!g_view) {
-        if (!g_map) g_map = OpenFileMappingW(FILE_MAP_READ, FALSE, HYALO_MAP_NAME);
+        if (!g_map) g_map = OpenFileMappingW(FILE_MAP_READ, FALSE, DANGER_MAP_NAME);
         if (!g_map) return false;
-        g_view = static_cast<const HyaloSharedConfig*>(MapViewOfFile(g_map, FILE_MAP_READ, 0, 0, HYALO_MAP_SIZE));
+        g_view = static_cast<const DangerOSSharedConfig*>(MapViewOfFile(g_map, FILE_MAP_READ, 0, 0, DANGER_MAP_SIZE));
         if (!g_view) return false;
     }
     for (int attempt = 0; attempt < 16; ++attempt) {
         const uint32_t g1 = g_view->generation;
         MemoryBarrier();
         if (g1 & 1u) { YieldProcessor(); continue; }
-        HyaloSharedConfig tmp;
-        std::memcpy(&tmp, const_cast<const HyaloSharedConfig*>(g_view), sizeof(tmp));
+        DangerOSSharedConfig tmp;
+        std::memcpy(&tmp, const_cast<const DangerOSSharedConfig*>(g_view), sizeof(tmp));
         MemoryBarrier();
         const uint32_t g2 = g_view->generation;
         if (g1 != g2) continue;
-        if (tmp.magic != HYALO_MAGIC || tmp.abi_version != HYALO_ABI_VERSION || tmp.size < HYALO_SIZE_V05)
+        if (tmp.magic != DANGER_MAGIC || tmp.abi_version != DANGER_ABI_VERSION || tmp.size < DANGER_SIZE_V05)
             return false;
-        if (tmp.size < sizeof(HyaloSharedConfig)) {  // v0.5 daemon: no v0.6 fields
-            std::memset(reinterpret_cast<char*>(&tmp) + HYALO_SIZE_V05, 0, sizeof(tmp) - HYALO_SIZE_V05);
+        if (tmp.size < sizeof(DangerOSSharedConfig)) {  // v0.5 daemon: no v0.6 fields
+            std::memset(reinterpret_cast<char*>(&tmp) + DANGER_SIZE_V05, 0, sizeof(tmp) - DANGER_SIZE_V05);
         }
-        if (tmp.mode > HYALO_MODE_MICA_ALT) tmp.mode = HYALO_MODE_ACRYLIC;
+        if (tmp.mode > DANGER_MODE_MICA_ALT) tmp.mode = DANGER_MODE_ACRYLIC;
         if (tmp.opacity > 100) tmp.opacity = 100;
         *out = tmp;
         return true;
@@ -618,7 +618,7 @@ bool ReadSharedConfig(HyaloSharedConfig* out) {
     return false;
 }
 
-inline uint32_t RgbOf(const HyaloSharedConfig& c, bool dark) {
+inline uint32_t RgbOf(const DangerOSSharedConfig& c, bool dark) {
     if (c.tint_auto) return dark ? 0x161D29u : 0xF2F5F9u;  // keep in sync with daemon/ui/src/config.rs
     return c.tint_rgb & 0xFFFFFFu;
 }
@@ -883,7 +883,7 @@ void Restore(HWND hwnd) {
 void Apply(HWND hwnd, bool repaint = true) {
     if (!hwnd || !IsWindow(hwnd)) return;
     Count(C_APPLY);
-    HyaloSharedConfig c{};
+    DangerOSSharedConfig c{};
     bool have;
     AcquireSRWLockShared(&g_cfgLock);
     have = g_haveCfg;
@@ -966,14 +966,14 @@ void Apply(HWND hwnd, bool repaint = true) {
         what = "lite (transparent gradient)";
     } else {
         switch (c.mode) {
-        case HYALO_MODE_BLUR:
+        case DANGER_MODE_BLUR:
             setBackdrop(kDwmsbtNone);
             setMica(FALSE);
             if (win10) win10Blur();
             else wcaOk = SetAccent(hwnd, ACCENT_ENABLE_BLURBEHIND, ToAbgr(rgb, alpha), &wcaErr);
             what = "blur accent";
             break;
-        case HYALO_MODE_ACRYLIC:
+        case DANGER_MODE_ACRYLIC:
             if (win11Backdrop) {
                 SetAccent(hwnd, ACCENT_DISABLED, 0);
                 setBackdrop(kDwmsbtTransient);
@@ -987,12 +987,12 @@ void Apply(HWND hwnd, bool repaint = true) {
                 what = "acrylic accent";
             }
             break;
-        case HYALO_MODE_MICA:
-        case HYALO_MODE_MICA_ALT:
+        case DANGER_MODE_MICA:
+        case DANGER_MODE_MICA_ALT:
         default:
             if (win11Backdrop) {
                 SetAccent(hwnd, ACCENT_DISABLED, 0);
-                setBackdrop(c.mode == HYALO_MODE_MICA_ALT ? kDwmsbtTabbed : kDwmsbtMainWindow);
+                setBackdrop(c.mode == DANGER_MODE_MICA_ALT ? kDwmsbtTabbed : kDwmsbtMainWindow);
                 painterTints = true;
                 what = "mica backdrop";
             } else if (win11) {
@@ -1856,10 +1856,10 @@ HRESULT WINAPI My_GetThemeColor(HTHEME th, int part, int state, int prop, COLORR
             clear = part == 0 && state == 0;
             break;
         case TK_NAVPANE:
-            clear = part == 0 && state == 0 && PartOn(HYALO_PART_NAVPANE);
+            clear = part == 0 && state == 0 && PartOn(DANGER_PART_NAVPANE);
             break;
         case TK_STATUSBAR:
-            clear = part == 0 && state == 0 && PartOn(HYALO_PART_STATUSBAR);
+            clear = part == 0 && state == 0 && PartOn(DANGER_PART_STATUSBAR);
             break;
         case TK_READINGPANE: clear = part == 1 && state == 0; break;
         case TK_PROPERTREE: clear = part == 2 && state == 0; break;
@@ -2157,11 +2157,11 @@ void InstallHooks() {
 // ---------------------------------------------------------------------------------------------
 // Returns true when the change needs Explorer to repaint (anything but tint/strength/material on Windows 10).
 bool ReloadConfig() {
-    HyaloSharedConfig c{};
+    DangerOSSharedConfig c{};
     const bool ok = ReadSharedConfig(&c);
     AcquireSRWLockExclusive(&g_cfgLock);
     const bool hadCfg = g_haveCfg;
-    const HyaloSharedConfig prev = g_cfg;
+    const DangerOSSharedConfig prev = g_cfg;
     g_haveCfg = ok;
     if (ok) g_cfg = c;
     ReleaseSRWLockExclusive(&g_cfgLock);
@@ -2186,12 +2186,12 @@ bool ReloadConfig() {
     g_partsOff.store(ok ? c.parts_off : 0u);
     g_glassTitle.store(active && c.glass_titlebar && IsWin10());
     g_readability.store(ok && c.readability && g_glassText.load());
-    g_band.store(clear && (c.style_flags & HYALO_STYLE_BAND) != 0 && IsWin10());
-    g_pills.store(active && (c.style_flags & HYALO_STYLE_PILLS) != 0 && g_themeHooksOk);
+    g_band.store(clear && (c.style_flags & DANGER_STYLE_BAND) != 0 && IsWin10());
+    g_pills.store(active && (c.style_flags & DANGER_STYLE_PILLS) != 0 && g_themeHooksOk);
     g_bandRgb.store(c.band_rgb & 0xFFFFFFu);
     g_accentRgb.store(c.accent_rgb ? (c.accent_rgb & 0xFFFFFFu) : 0x4C8DFFu);
     g_shadowAlpha.store(c.shadow_alpha ? (c.shadow_alpha > 255 ? 255u : c.shadow_alpha) : 110u);
-    g_navShade.store(clear && PartOn(HYALO_PART_NAVPANE) ? (c.nav_shade > 200 ? 200u : c.nav_shade) : 0u);
+    g_navShade.store(clear && PartOn(DANGER_PART_NAVPANE) ? (c.nav_shade > 200 ? 200u : c.nav_shade) : 0u);
     if (big) ResetThemeCache();
     if (!big) return false;
     if (ok)
@@ -2203,7 +2203,7 @@ bool ReloadConfig() {
             c.style_flags, c.band_rgb & 0xFFFFFFu, g_band.load() ? 1 : 0, g_pills.load() ? 1 : 0, c.accent_rgb & 0xFFFFFFu,
             g_shadowAlpha.load(), g_navShade.load());
     else
-        Log("config: shared settings block not readable (is hyalo.exe running?) -> inactive");
+        Log("config: shared settings block not readable (is DangerOS.exe running?) -> inactive");
     return true;
 }
 
@@ -2225,7 +2225,7 @@ BOOL CALLBACK EnumCabinet(HWND hwnd, LPARAM) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// v0.4.1 watchdog (runs on the worker thread every ~10 s). Measures Explorer's CPU and Hyalo's
+// v0.4.1 watchdog (runs on the worker thread every ~10 s). Measures Explorer's CPU and Danger OS's
 // per-feature counters. Logs (at most every 30 s) only when something is abnormal, and backs off
 // the feature whose counter is running away when Explorer's CPU is above 15%.
 // ---------------------------------------------------------------------------------------------
@@ -2286,7 +2286,7 @@ struct Watchdog {
             for (int i = 0; i < C_COUNT && n > 0 && n < (int)sizeof(buf) - 40; ++i)
                 if (rate[i] >= 0.05) n += snprintf(buf + n, sizeof(buf) - n, " %s=%.1f", kCtrName[i], rate[i]);
             if (n > 0 && n < (int)sizeof(buf) - 60)
-                snprintf(buf + n, sizeof(buf) - n, "%s", anyStorm ? "  <- Hyalo hot path" : "  (Hyalo counters normal: not Hyalo)");
+                snprintf(buf + n, sizeof(buf) - n, "%s", anyStorm ? "  <- Danger OS hot path" : "  (Danger OS counters normal: not Danger OS)");
             Log("%s", buf);
         }
         if (!cpuHot || !anyStorm) return;
@@ -2322,25 +2322,25 @@ DWORD WINAPI Worker(LPVOID) {
     InitLogPath();
 
     // Created first: its existence tells the daemon "already loaded here", even in safe mode.
-    swprintf(name, 64, HYALO_RELOAD_EVENT_FMT, static_cast<unsigned long>(pid));
+    swprintf(name, 64, DANGER_RELOAD_EVENT_FMT, static_cast<unsigned long>(pid));
     HANDLE reload = CreateEventW(nullptr, FALSE, FALSE, name);
-    // v0.4 marker: lets hyalo.exe tell an up-to-date engine from an older one still loaded here.
-    swprintf(name, 64, HYALO_ENGINE4_EVENT_FMT, static_cast<unsigned long>(pid));
+    // v0.4 marker: lets DangerOS.exe tell an up-to-date engine from an older one still loaded here.
+    swprintf(name, 64, DANGER_ENGINE4_EVENT_FMT, static_cast<unsigned long>(pid));
     HANDLE marker = CreateEventW(nullptr, TRUE, FALSE, name);
     (void)marker;  // kept for the life of the process
     // v0.6 marker: the engine understands the v0.6 look (band, pills, shade).
-    swprintf(name, 64, HYALO_ENGINE6_EVENT_FMT, static_cast<unsigned long>(pid));
+    swprintf(name, 64, DANGER_ENGINE6_EVENT_FMT, static_cast<unsigned long>(pid));
     HANDLE marker6 = CreateEventW(nullptr, TRUE, FALSE, name);
     (void)marker6;
 
     auto signalLoaded = [&]() {
         wchar_t n2[64];
-        swprintf(n2, 64, HYALO_LOADED_EVENT_FMT, static_cast<unsigned long>(pid));
+        swprintf(n2, 64, DANGER_LOADED_EVENT_FMT, static_cast<unsigned long>(pid));
         HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, n2);
         if (ev) { SetEvent(ev); CloseHandle(ev); }
     };
 
-    // Safe mode: hold Esc while Hyalo injects (or while Explorer starts) and the DLL stays inert.
+    // Safe mode: hold Esc while Danger OS injects (or while Explorer starts) and the DLL stays inert.
     const bool safeMode = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
     DWORD ubr = 0;
     g_build = GetBuild(&ubr);
@@ -2351,7 +2351,7 @@ DWORD WINAPI Worker(LPVOID) {
         char mp[MAX_PATH], cl[200];
         Narrow(modPath, mp, MAX_PATH);
         Narrow(GetCommandLineW(), cl, 200);
-        Log("hyalo_glass v0.6 loaded into explorer.exe pid %lu (cmdline: %s), Windows build %lu.%lu, dll %s, safeMode=%d",
+        Log("danger_glass v0.6 loaded into explorer.exe pid %lu (cmdline: %s), Windows build %lu.%lu, dll %s, safeMode=%d",
             static_cast<unsigned long>(pid), cl, static_cast<unsigned long>(g_build), static_cast<unsigned long>(ubr), mp,
             safeMode ? 1 : 0);
     }
@@ -2459,8 +2459,8 @@ bool HostIsExplorer() {
 
 }  // namespace
 
-// Exported only so hyalo.exe can load the DLL into Explorer with SetWindowsHookEx(WH_GETMESSAGE).
-extern "C" __declspec(dllexport) LRESULT CALLBACK HyaloGetMsgProc(int code, WPARAM wParam, LPARAM lParam) {
+// Exported only so DangerOS.exe can load the DLL into Explorer with SetWindowsHookEx(WH_GETMESSAGE).
+extern "C" __declspec(dllexport) LRESULT CALLBACK DangerOSGetMsgProc(int code, WPARAM wParam, LPARAM lParam) {
     return CallNextHookEx(nullptr, code, wParam, lParam);
 }
 
@@ -2468,13 +2468,13 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
     DisableThreadLibraryCalls(module);
     g_module = module;
-    if (!HostIsExplorer()) return TRUE;  // inert in hyalo.exe and anywhere else
+    if (!HostIsExplorer()) return TRUE;  // inert in DangerOS.exe and anywhere else
     bool expected = false;
     if (!g_started.compare_exchange_strong(expected, true)) return TRUE;
     // Pin: the module must outlive any thread that may be inside a detour.
     HMODULE pinned = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-                            reinterpret_cast<LPCWSTR>(&HyaloGetMsgProc), &pinned))
+                            reinterpret_cast<LPCWSTR>(&DangerOSGetMsgProc), &pinned))
         return TRUE;  // cannot pin -> stay inert (unload could otherwise leave dangling hooks)
     HANDLE t = CreateThread(nullptr, 256 * 1024, Worker, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
     if (t) {

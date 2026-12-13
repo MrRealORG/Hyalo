@@ -1,12 +1,12 @@
 [package]
-name = "hyalo-dock"
-description = "Hyalo Dock: a macOS-style floating glass dock for Windows 10/11 (per-pixel alpha layered window, event-driven)"
+name = "danger-dock"
+description = "Danger OS Dock: a macOS-style floating glass dock for Windows 10/11 (per-pixel alpha layered window, event-driven)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "hyalo-dock"
+name = "DangerOS-Dock"
 path = "src/main.rs"
 
 [[bin]]
@@ -16,10 +16,10 @@ required-features = ["png"]
 
 [features]
 # Linux preview renderer only.
-png = ["hyalo-ui/png"]
+png = ["danger-ui/png"]
 
 [dependencies]
-hyalo-ui = { path = "../daemon/ui" }
+danger-ui = { path = "../daemon/ui" }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
 toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
 
@@ -53,3 +53,6 @@ features = [
   "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",
 ]
+
+[build-dependencies]
+embed-resource = "3"

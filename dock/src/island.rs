@@ -6,7 +6,7 @@
 //!      with glowing bell badge, title, body, dismiss ×, and smooth auto-dismiss progress bar.
 
 use crate::core::{Backdrop, Style};
-use hyalo_ui::gfx::{Canvas, Col, Weight};
+use danger_ui::gfx::{Canvas, Col, Weight};
 use tiny_skia::PathBuilder;
 
 pub const ISLAND_W: f32 = 352.0;

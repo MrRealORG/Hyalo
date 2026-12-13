@@ -1,4 +1,4 @@
-//! %APPDATA%\Hyalo\widgets.toml, shared with hyalo-widgets.exe (which watches and reloads it).
+//! %APPDATA%\DangerOS\widgets.toml, shared with DangerOS-Widgets.exe (which watches and reloads it).
 //!
 //! Contract (format 5): top-level `version`, `enabled`, `preset` (auto|liquid|frost|midnight|
 //! accent|custom), `renderer` (glass|live), `accent`, `tint`, `opacity`, `corner_radius`,
@@ -102,7 +102,7 @@ impl WidgetsDoc {
         let tmp = path().with_extension("toml.tmp");
         std::fs::write(
             &tmp,
-            format!("# Hyalo desktop widgets. Edited by the Hyalo settings app; read live by hyalo-widgets.exe.\n\n{body}"),
+            format!("# Danger OS desktop widgets. Edited by the Danger OS settings app; read live by DangerOS-Widgets.exe.\n\n{body}"),
         )?;
         std::fs::rename(&tmp, path())
     }

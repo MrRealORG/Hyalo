@@ -1,11 +1,11 @@
-//! Renders the dock to PNG on any OS with the same drawing code as hyalo-dock.exe:
+//! Renders the dock to PNG on any OS with the same drawing code as DangerOS-Dock.exe:
 //!   dock-preview <out_dir> <icons_out_dir>
-//! Writes v06-dock-*.png into out_dir, and stand-in app icons (named like hyalo-dock.exe's icon
+//! Writes v06-dock-*.png into out_dir, and stand-in app icons (named like DangerOS-Dock.exe's icon
 //! cache) into icons_out_dir for the settings preview.
-use hyalo_dock::art;
-use hyalo_dock::core::{Backdrop, Dock, Item, Kind, Look, MenuItem, Style};
-use hyalo_ui::gfx::{Canvas, Col, Fonts, Weight};
-use hyalo_ui::preview_kit;
+use danger_dock::art;
+use danger_dock::core::{Backdrop, Dock, Item, Kind, Look, MenuItem, Style};
+use danger_ui::gfx::{Canvas, Col, Fonts, Weight};
+use danger_ui::preview_kit;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 fn fonts() -> Fonts {
@@ -21,11 +21,11 @@ const APPS: [(&str, &str); 8] = [
     ("Spotify", "C:\\Users\\you\\AppData\\Roaming\\Spotify\\Spotify.exe"),
     ("Discord", "C:\\Users\\you\\AppData\\Local\\Discord\\Update.exe"),
     ("Notepad", "C:\\Windows\\System32\\notepad.exe"),
-    ("Hyalo Settings", "C:\\Tools\\Hyalo\\hyalo.exe"),
+    ("Danger OS Settings", "C:\\Tools\\DangerOS\\DangerOS.exe"),
 ];
 
 fn build(style: Style, scale: f32, icons_dir: Option<&str>) -> Dock {
-    let mut d = Dock::new(Look { icon: 52.0, mag: 84.0, style, indicators: true, reduce_motion: false });
+    let mut d = Dock::new(Look { icon: 52.0, mag: 84.0, style, indicators: true, reduce_motion: false, ..Look::default() });
     let px = (d.look.mag * scale).ceil() as u32;
     for (i, (name, path)) in APPS.iter().enumerate() {
         let mut it = Item::new(&path.to_ascii_lowercase(), name, path, Kind::App, true);
@@ -33,7 +33,7 @@ fn build(style: Style, scale: f32, icons_dir: Option<&str>) -> Dock {
         it.active = i == 2;
         let icon = art::preview_icon(name, px.max(256), fonts());
         if let Some(dir) = icons_dir {
-            let _ = icon.save_png(format!("{dir}/{}.png", hyalo_ui::app::icon_key(path)));
+            let _ = icon.save_png(format!("{dir}/{}.png", danger_ui::app::icon_key(path)));
         }
         it.icon = Some(icon);
         d.items.push(it);
@@ -43,7 +43,7 @@ fn build(style: Style, scale: f32, icons_dir: Option<&str>) -> Dock {
         let mut it = Item::new(key, name, key, kind, true);
         let icon = art::preview_icon(name, px.max(256), fonts());
         if let Some(dir) = icons_dir {
-            let _ = icon.save_png(format!("{dir}/{}.png", hyalo_ui::app::icon_key(key)));
+            let _ = icon.save_png(format!("{dir}/{}.png", danger_ui::app::icon_key(key)));
         }
         it.icon = Some(icon);
         d.items.push(it);
@@ -161,13 +161,13 @@ fn main() {
         MenuItem::cmd(5, "Quit"),
     ];
     let mut mcv = Canvas::new(10, 10, s2, fonts()).unwrap();
-    let (mw, mh) = hyalo_dock::core::menu_size(&mcv, &items);
+    let (mw, mh) = danger_dock::core::menu_size(&mcv, &items);
     mcv.resize((mw * s2) as u32, (mh * s2) as u32, s2);
-    hyalo_dock::core::draw_menu(&mut mcv, &items, Some(3), Style::Gallery, Col::rgb(0x4C8DFF), 1.0);
+    danger_dock::core::draw_menu(&mut mcv, &items, Some(3), Style::Gallery, Col::rgb(0x4C8DFF), 1.0);
     let g3 = d3.geometry();
     let (sx, ssz) = g3.xs[4];
     let mx = ox3 + sx + ssz / 2.0 - mw / 2.0;
-    let my = oy3 + g3.panel.1 - mh + hyalo_dock::core::MENU_MARGIN - 8.0;
+    let my = oy3 + g3.panel.1 - mh + danger_dock::core::MENU_MARGIN - 8.0;
     full3.draw_pixmap((mx * s2) as i32, (my * s2) as i32, mcv.pm.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     let (cw3, ch3) = (900.0, 430.0);
     crop(&full3, (sw - cw3) / 2.0, sh - ch3, cw3, ch3).save_png(format!("{out}/v06-dock-menu.png")).unwrap();
@@ -193,7 +193,7 @@ fn main() {
     sheet.save_png(format!("{out}/v06-dock-styles.png")).unwrap();
 
     // 5. Frame cost while the pointer sweeps along the dock (persistent canvas, icons pre-scaled
-    //    to the magnified size like hyalo-dock.exe does). 150 % scale, a common laptop setting.
+    //    to the magnified size like DangerOS-Dock.exe does). 150 % scale, a common laptop setting.
     let s5 = 1.5;
     let mut d5 = build(Style::Gallery, s5, None);
     for it in d5.items.iter_mut() {

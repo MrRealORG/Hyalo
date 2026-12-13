@@ -1,4 +1,4 @@
-//! User settings: %APPDATA%\Hyalo\config.toml (parsed only in hyalo.exe, never inside Explorer).
+//! User settings: %APPDATA%\DangerOS\config.toml (parsed only in DangerOS.exe, never inside Explorer).
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -49,7 +49,7 @@ pub struct Config {
     pub glass_titlebar: bool,
     /// Soft shadow under text on glass, and a minimum tint for "auto", so text stays readable on bright wallpapers.
     pub readability: bool,
-    /// Start Hyalo when you sign in (HKCU Run key).
+    /// Start Danger OS when you sign in (HKCU Run key).
     pub run_at_startup: bool,
     /// On battery power, use Lite mode (no blur).
     pub pause_on_battery: bool,
@@ -110,7 +110,7 @@ impl Default for Config {
     }
 }
 
-pub const DEFAULT_ACCENT: &str = "#4C8DFF";
+pub const DEFAULT_ACCENT: &str = "#5E5CE6";
 
 /// v0.6 Explorer look presets: (key, label, description).
 pub const EXPLORER_STYLES: [(&str, &str, &str); 3] = [
@@ -132,7 +132,7 @@ pub const TINTS: [(&str, &str); 8] = [
 ];
 
 /// Accent presets for the settings app and widgets.
-pub const ACCENTS: [&str; 8] = ["#4C8DFF", "#6CB8FF", "#B794F6", "#F48FB1", "#FF8A65", "#FFD166", "#7BE0AD", "#4DD0E1"];
+pub const ACCENTS: [&str; 8] = ["#5E5CE6", "#8E8CFF", "#4C8DFF", "#6CB8FF", "#B794F6", "#F48FB1", "#FF8A65", "#FFD166"];
 
 pub fn parse_hex(s: &str) -> Option<u32> {
     let hex = s.trim().trim_start_matches('#');
@@ -311,25 +311,60 @@ impl Config {
     }
 }
 
-/// "auto" tint colours (keep in sync with RgbOf() in glass/src/hyalo_glass.cpp).
+/// "auto" tint colours (keep in sync with RgbOf() in glass/src/danger_glass.cpp).
 pub const AUTO_DARK: u32 = 0x161D29;
 pub const AUTO_LIGHT: u32 = 0xF2F5F9;
 
 pub fn dir() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("Hyalo")
+    base.join(crate::brand::ID)
+}
+
+/// One-time move of the settings folder the suite used before its rename (%APPDATA%\Hyalo) to %APPDATA%\DangerOS. Runs at
+/// start; does nothing once the new folder exists. Returns a line for the log when it moved something.
+pub fn migrate_legacy() -> Option<String> {
+    let base = std::env::var_os("APPDATA").map(PathBuf::from)?;
+    migrate_legacy_in(&base)
+}
+
+pub fn migrate_legacy_in(base: &std::path::Path) -> Option<String> {
+    let old = base.join(crate::brand::LEGACY_ID);
+    let new = base.join(crate::brand::ID);
+    if !old.is_dir() || new.exists() {
+        return None;
+    }
+    if std::fs::rename(&old, &new).is_ok() {
+        return Some(format!("settings moved from {} to {}", old.display(), new.display()));
+    }
+    // a file still open in the old folder (an old engine's log): copy what can be copied
+    fn copy_dir(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<u32> {
+        std::fs::create_dir_all(b)?;
+        let mut n = 0;
+        for e in std::fs::read_dir(a)?.flatten() {
+            let p = e.path();
+            let to = b.join(e.file_name());
+            if p.is_dir() {
+                n += copy_dir(&p, &to).unwrap_or(0);
+            } else if std::fs::copy(&p, &to).is_ok() {
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+    let n = copy_dir(&old, &new).ok()?;
+    Some(format!("settings copied from {} ({n} files)", old.display()))
 }
 
 pub fn path() -> PathBuf {
     dir().join("config.toml")
 }
 
-const HEADER: &str = "# Hyalo settings. Edits are picked up automatically while Hyalo runs.\n\
-# Easier: left-click the tray icon to open the Hyalo settings window.\n\
+const HEADER: &str = "# Danger OS settings. Edits are picked up automatically while Danger OS runs.\n\
+# Easier: left-click the tray icon to open the Danger OS settings window.\n\
 # mode: blur | acrylic | mica | mica_alt   tint: \"auto\" or \"#RRGGBB\"   opacity: 0-100\n\n";
 
 /// Loads the config; a missing file is created with defaults. A broken file is kept aside
-/// (config.toml.bad) and defaults are used, so a typo can never stop Hyalo from starting.
+/// (config.toml.bad) and defaults are used, so a typo can never stop Danger OS from starting.
 /// Returns (config, existed_before).
 pub fn load() -> (Config, bool) {
     let p = path();

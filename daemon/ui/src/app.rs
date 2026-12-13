@@ -1,6 +1,6 @@
-//! The Hyalo settings app: a sidebar and seven pages in the v0.6 "Gallery Dark" look (the
+//! The Danger OS settings app: a sidebar and seven pages in the v0.6 "Gallery Dark" look (the
 //! widget gallery's dark tinted glass, rounded rows, blue accent pills). Pure UI logic; the host
-//! (hyalo.exe on Windows, the preview tool on Linux) feeds it input and status and executes the
+//! (DangerOS.exe on Windows, the preview tool on Linux) feeds it input and status and executes the
 //! `Out` requests.
 
 use crate::config::{self, Config, Mode, ACCENTS, EXPLORER_STYLES, TINTS};
@@ -10,6 +10,8 @@ use crate::gfx::{hsv_to_rgb, rgb_to_hsv, Canvas, Col, Weight};
 use crate::icons::{self, Icon};
 use crate::widgets_cfg::{kind_label, WidgetsDoc, KINDS};
 use toml::Value;
+
+mod opt_page;
 
 pub const W: f32 = 860.0;
 pub const H: f32 = 580.0;
@@ -28,18 +30,20 @@ pub enum Page {
     Widgets,
     Dock,
     TopBar,
+    Optimize,
     Perf,
     About,
 }
 
 /// Sidebar order. `None` entries are group headings.
-pub const PAGES: [(Page, &str, Icon); 8] = [
+pub const PAGES: [(Page, &str, Icon); 9] = [
     (Page::Home, "Home", Icon::Home),
     (Page::Themes, "Themes", Icon::Palette),
     (Page::Glass, "Explorer", Icon::Glass),
     (Page::Widgets, "Widgets", Icon::Widgets),
     (Page::Dock, "Dock", Icon::Dock),
     (Page::TopBar, "Top Bar", Icon::Clock),
+    (Page::Optimize, "Optimize", Icon::Sparkle),
     (Page::Perf, "Performance", Icon::Gauge),
     (Page::About, "About", Icon::Info),
 ];
@@ -69,14 +73,18 @@ pub enum Action {
     PickFolder(usize),
     /// Open the widget gallery on the desktop (edit mode).
     OpenGallery,
-    /// Re-render the gallery thumbnails (hyalo-widgets.exe --gallery).
+    /// Re-render the gallery thumbnails (DangerOS-Widgets.exe --gallery).
     RefreshThumbs,
-    /// Look up a city name (Open-Meteo geocoding, via hyalo-widgets.exe --geocode).
+    /// Look up a city name (Open-Meteo geocoding, via DangerOS-Widgets.exe --geocode).
     CitySearch(String),
     /// v0.6: pick an app (exe / shortcut) to pin to the dock.
     DockPickApp,
     /// v0.6: show the Windows taskbar again right now (safety button).
     RestoreTaskbar,
+    /// Optimize page requests (run by the daemon's optimize module).
+    Opt(crate::optimize::Cmd),
+    /// Open Danger Files (the suite's file manager).
+    OpenFiles,
     Close,
     Minimize,
 }
@@ -127,6 +135,8 @@ pub struct App {
     pub page: Page,
     pub status: Status,
     pub stats: Vec<ProcStat>,
+    /// Optimize page data (filled by the daemon, lazily per tab).
+    pub opt: crate::optimize::OptData,
     pub out: Vec<Out>,
     scroll: f32,
     scroll_target: f32,
@@ -139,9 +149,9 @@ pub struct App {
     text_bufs: Vec<(u64, String)>,
     /// Gallery thumbnails ("clock-small", "preset-liquid", ...) rendered by the widgets engine.
     pub thumbs: std::collections::HashMap<String, tiny_skia::Pixmap>,
-    /// v0.6: app icons cached by hyalo-dock.exe (%APPDATA%\Hyalo\dock-icons\<icon_key>.png).
+    /// v0.6: app icons cached by DangerOS-Dock.exe (%APPDATA%\DangerOS\dock-icons\<icon_key>.png).
     pub dock_icons: std::collections::HashMap<String, tiny_skia::Pixmap>,
-    /// key = value lines from %APPDATA%\Hyalo\widgets-perf.txt (Performance page).
+    /// key = value lines from %APPDATA%\DangerOS\widgets-perf.txt (Performance page).
     pub widgets_perf: Vec<(String, String)>,
     /// City search results (label, value for `city`) for the weather widget at index .0.
     pub city_results: (usize, Vec<(String, String)>),
@@ -160,7 +170,7 @@ fn rgb_col(v: u32) -> Col {
     Col::rgb(v)
 }
 
-/// File name (without .png) hyalo-dock.exe uses for an app's cached icon.
+/// File name (without .png) DangerOS-Dock.exe uses for an app's cached icon.
 pub fn icon_key(path: &str) -> String {
     format!("{:016x}", hid(&path.to_ascii_lowercase()))
 }
@@ -174,9 +184,9 @@ fn name_colour(name: &str) -> Col {
 /// Global theme presets (Themes page): key, label, description, explorer style, widgets preset,
 /// dock style, accent.
 pub const THEMES: [(&str, &str, &str, &str, &str, &str, &str); 4] = [
-    ("gallery", "Gallery Dark", "Deep violet-navy glass with blue pills. The default.", "gallery", "liquid", "gallery", "#4C8DFF"),
+    ("gallery", "Gallery Dark", "Deep violet-navy glass with indigo pills. The default.", "gallery", "liquid", "gallery", "#5E5CE6"),
     ("clear", "Clear Glass", "Light tint, lots of wallpaper. The v0.5 look.", "clear", "liquid", "gallery", "#6CB8FF"),
-    ("frost", "Frost", "Cool, brighter frosted glass.", "frost", "frost", "frost", "#4C8DFF"),
+    ("frost", "Frost", "Cool, brighter frosted glass.", "frost", "frost", "frost", "#5E5CE6"),
     ("midnight", "Midnight", "Near-black and calm, for busy wallpapers.", "midnight", "midnight", "midnight", "#8AB4F8"),
 ];
 
@@ -189,6 +199,7 @@ impl App {
             page: Page::Home,
             status,
             stats: vec![],
+            opt: crate::optimize::OptData::default(),
             out: vec![],
             scroll: 0.0,
             scroll_target: 0.0,
@@ -311,7 +322,7 @@ impl App {
     fn apply_explorer_style(&mut self, key: &str) {
         self.cfg.apply_style(key);
         if key == "gallery" {
-            self.cfg.accent = "#4C8DFF".into();
+            self.cfg.accent = "#5E5CE6".into();
         }
         self.out.push(Out::Apply { final_: true });
         if self.cfg.widgets_follow_glass {
@@ -320,7 +331,7 @@ impl App {
         }
     }
 
-    /// Draws a widget thumbnail rendered by hyalo-widgets.exe --gallery (100 % scale, with a
+    /// Draws a widget thumbnail rendered by DangerOS-Widgets.exe --gallery (100 % scale, with a
     /// 30 px shadow margin) so that its card lands at (x, y) with width `cw` DIP. Returns false
     /// when there is no thumbnail yet.
     fn draw_thumb(&self, ui: &mut Ui, key: &str, x: f32, y: f32, cw: f32, card_w: f32) -> bool {
@@ -439,6 +450,7 @@ impl App {
             Page::Widgets => self.page_widgets(ui, x, y0, w),
             Page::Dock => self.page_dock(ui, x, y0, w),
             Page::TopBar => self.page_topbar(ui, x, y0, w),
+            Page::Optimize => self.page_optimize(ui, x, y0, w),
             Page::Perf => self.page_perf(ui, x, y0, w),
             Page::About => self.page_about(ui, x, y0, w),
         };
@@ -476,11 +488,12 @@ impl App {
     fn sidebar(&mut self, ui: &mut Ui) {
         let th = ui.th;
         icons::logo(ui.cv, 34.0, 34.0, 12.0, th.accent);
-        ui.cv.text(54.0, 23.0, 17.0, Weight::Semibold, th.text, "Hyalo");
-        let ver = "4.1";
+        let nw = ui.cv.text(54.0, 23.0, 17.0, Weight::Semibold, th.text, crate::brand::NAME);
+        let ver = crate::brand::VERSION;
         let vw = ui.cv.text_w(10.5, Weight::Semibold, ver);
-        ui.cv.fill_rrect(110.0, 26.0, vw + 12.0, 17.0, 8.5, th.accent.a(0.20));
-        ui.cv.text(116.0, 26.5, 10.5, Weight::Semibold, th.accent.lerp(Col::white(1.0), 0.25), ver);
+        let vx = 54.0 + nw.max(ui.cv.text_w(17.0, Weight::Semibold, crate::brand::NAME)) + 8.0;
+        ui.cv.fill_rrect(vx, 26.0, vw + 12.0, 17.0, 8.5, th.accent.a(0.20));
+        ui.cv.text(vx + 6.0, 26.5, 10.5, Weight::Semibold, th.accent.lerp(Col::white(1.0), 0.25), ver);
 
         for (gi, label) in GROUPS {
             let gy = nav_y(gi) - GROUP_H + 9.0;
@@ -527,7 +540,7 @@ impl App {
             (Col::rgb(0xFFC857), "Waiting for Explorer".into())
         } else {
             let fx = if self.cfg.pause_on_battery && s.on_battery { "Lite (battery)" } else { self.style_label() };
-            (Col::rgb(0x34D399), format!("Glass on · {fx}"))
+            (Col::rgb(0xA5B4FC), format!("Glass on · {fx}"))
         }
     }
 
@@ -613,7 +626,7 @@ impl App {
     // ==========================================================================================
     fn page_home(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         let th = ui.th;
-        let mut y = self.header(ui, x, y, w, "Home", "Native glass for File Explorer, your desktop and a dock. Hyalo sleeps when nothing changes, so it uses no CPU at idle.");
+        let mut y = self.header(ui, x, y, w, "Home", "Glass for File Explorer, a dock, desktop widgets, a fast file manager and one-click tune-ups. Danger OS sleeps when nothing changes, so it uses no CPU at idle.");
 
         // Hero
         let hh = 132.0;
@@ -622,7 +635,7 @@ impl App {
         let lt = ui.anim(hid("hero-on"), if on { 1.0 } else { 0.0 }, 10.0);
         ui.cv.fill_circle(x + 58.0, y + hh / 2.0, 36.0, th.accent.a(0.12 * lt));
         icons::logo(ui.cv, x + 58.0, y + hh / 2.0, 25.0, Col::white(0.35).lerp(th.accent, lt));
-        let title = if on { "Hyalo is on" } else { "Explorer glass is off" };
+        let title = if on { "Danger OS is on" } else { "Explorer glass is off" };
         ui.cv.text(x + 106.0, y + 20.0, 19.0, Weight::Semibold, th.text, title);
         let (dot, l1) = self.engine_text();
         let lw = w - 210.0;
@@ -690,7 +703,7 @@ impl App {
         let ch = 64.0 * rows;
         ui.card(x, y, w, ch);
         let mut ry = y;
-        let wdesc = if self.status.widgets_found { "Clock, weather, system stats and more on your desktop." } else { "hyalo-widgets.exe is not next to hyalo.exe." };
+        let wdesc = if self.status.widgets_found { "Clock, weather, system stats and more on your desktop." } else { "DangerOS-Widgets.exe is not next to DangerOS.exe." };
         let (ny, r) = self.toggle_row(ui, "q-widgets", x, ry, w, "Desktop widgets", wdesc, self.wdoc.enabled());
         if let Some(v) = r {
             self.wdoc.set_bool("enabled", v);
@@ -698,8 +711,8 @@ impl App {
         }
         ry = ny;
         ui.divider(x + 20.0, ry, w - 40.0);
-        let ddesc = if self.status.dock_found { "A floating glass dock with your apps at the bottom of the screen." } else { "hyalo-dock.exe is not next to hyalo.exe." };
-        let (ny, r) = self.toggle_row(ui, "q-dock", x, ry, w, "Hyalo Dock", ddesc, self.ddoc.enabled());
+        let ddesc = if self.status.dock_found { "A floating glass dock with your apps at the bottom of the screen." } else { "DangerOS-Dock.exe is not next to DangerOS.exe." };
+        let (ny, r) = self.toggle_row(ui, "q-dock", x, ry, w, "Danger OS Dock", ddesc, self.ddoc.enabled());
         if let Some(v) = r {
             self.ddoc.set_bool("enabled", v);
             self.dock_changed(true);
@@ -720,7 +733,40 @@ impl App {
             self.cfg.lite = v;
             self.apply(true);
         }
-        ny + 16.0
+        y = ny + 22.0;
+
+        // The suite's apps
+        y = self.section(ui, x, y, "Apps");
+        let ch = 2.0 * 72.0;
+        ui.card(x, y, w, ch);
+        let th = ui.th;
+        let apps: [(&str, &str, &str, Action, bool); 2] = [
+            (crate::brand::FILES_NAME, "Tabs, dual panes, archives as folders, preview on Space.", "Open", Action::OpenFiles, true),
+            ("Optimize", "Boost, clean up, startup apps and privacy. All undoable.", "Open", Action::Opt(crate::optimize::Cmd::Load(crate::optimize::Tab::Overview)), false),
+        ];
+        for (i, (title, desc, btn, act, files)) in apps.into_iter().enumerate() {
+            let ry = y + i as f32 * 72.0;
+            if i > 0 {
+                ui.divider(x + 20.0, ry, w - 40.0);
+            }
+            if files {
+                icons::logo_files(ui.cv, x + 38.0, ry + 36.0, 17.0);
+            } else {
+                icons::logo(ui.cv, x + 38.0, ry + 36.0, 17.0, th.accent);
+            }
+            ui.cv.text(x + 70.0, ry + 15.0, 14.0, Weight::Semibold, th.text, title);
+            ui.cv.text_fit(x + 70.0, ry + 38.0, 12.0, Weight::Regular, th.text2, desc, w - 200.0);
+            let bw = ui.cv.text_w(13.0, Weight::Semibold, btn) + 34.0;
+            let (c, _) = ui.button(hidx("home-app", i), x + w - 18.0 - bw, ry + 19.0, btn, None, false);
+            if c {
+                if files {
+                    self.out.push(Out::Action(act));
+                } else {
+                    self.set_page(Page::Optimize);
+                }
+            }
+        }
+        y + ch + 16.0
     }
 
     fn engine_text(&self) -> (Col, String) {
@@ -735,7 +781,7 @@ impl App {
             return (Col::rgb(0xFFC857), "Open a folder window to see it.".into());
         }
         let fx = if self.cfg.pause_on_battery && s.on_battery { "Lite (on battery)".to_string() } else { self.style_label().to_string() };
-        (Col::rgb(0x34D399), format!("File Explorer: {fx} · tint {}%", self.cfg.opacity))
+        (Col::rgb(0xA5B4FC), format!("File Explorer: {fx} · tint {}%", self.cfg.opacity))
     }
 
     fn widgets_text(&self) -> String {
@@ -1138,7 +1184,7 @@ impl App {
         ry = self.section(ui, x, ry, "Modern System Icons");
         let ih = 112.0;
         ui.card(x, ry, w, ih);
-        ui.cv.text_fit(x + 20.0, ry + 16.0, 14.0, Weight::Semibold, th.text, "Hyalo Modern Icon Pack (16 system icons)", w - 40.0);
+        ui.cv.text_fit(x + 20.0, ry + 16.0, 14.0, Weight::Semibold, th.text, "Danger OS Modern Icon Pack (16 system icons)", w - 40.0);
         ui.cv.text_fit(x + 20.0, ry + 38.0, 12.0, Weight::Regular, th.text2, "Translucent folders (shows inside previews), ZIP archives, drives, This PC, Recycle Bin & media.", w - 40.0);
         let (ok_apply, bw1) = ui.button(hid("ic-apply"), x + 20.0, ry + 66.0, "Apply Modern Icons", Some(Icon::Check), true);
         if ok_apply {
@@ -1187,7 +1233,7 @@ impl App {
         ui.card(x, y, w, mh);
         let en = self.wdoc.enabled();
         let desc = if !self.status.widgets_found {
-            "hyalo-widgets.exe was not found next to hyalo.exe."
+            "DangerOS-Widgets.exe was not found next to DangerOS.exe."
         } else if !en {
             "Off."
         } else if self.status.widgets_running {
@@ -1750,7 +1796,7 @@ impl App {
         ui.card(x, y, w, mh);
         let en = self.ddoc.enabled();
         let desc = if !self.status.dock_found {
-            "hyalo-dock.exe was not found next to hyalo.exe."
+            "DangerOS-Dock.exe was not found next to DangerOS.exe."
         } else if !en {
             "Off."
         } else if self.status.dock_running {
@@ -1758,7 +1804,7 @@ impl App {
         } else {
             "Starting…"
         };
-        let cy = ui.row_text(x + 20.0, y, w - 120.0, 64.0, "Hyalo Dock", desc);
+        let cy = ui.row_text(x + 20.0, y, w - 120.0, 64.0, "Danger OS Dock", desc);
         if let Some(v) = ui.toggle(hid("d-master"), x + w - 64.0, cy, en) {
             self.ddoc.set_bool("enabled", v);
             if !v && self.ddoc.taskbar() == "hide" {
@@ -1778,6 +1824,87 @@ impl App {
         self.preview_dock(ui, px + pw / 2.0, py + ph - 12.0, isz, &apps, &style);
         ui.cv.stroke_rrect(px, py, pw, ph, 12.0, 1.0, Col::white(0.08));
         y += mh + 22.0;
+
+        // dock styles: one dock for the whole suite, in seven looks
+        y = self.section(ui, x, y, "Dock style");
+        let cur = self.ddoc.preset();
+        let cols = 4usize;
+        let (gap, tile_h) = (12.0, 132.0);
+        let tw = ((w - gap * (cols as f32 - 1.0)) / cols as f32).floor();
+        let style_now = self.ddoc.get_str("style", "gallery");
+        for (i, (key, label, desc)) in crate::dock_look::PRESETS.iter().enumerate() {
+            let (cx_, cy_) = (i % cols, i / cols);
+            let tx = x + cx_ as f32 * (tw + gap);
+            let ty0 = y + cy_ as f32 * (tile_h + gap);
+            let id = hidx("d-preset", i);
+            let r = ui.interact(id, tx, ty0, tw, tile_h);
+            let hov = ui.spring(id, if r.hovered { 1.0 } else { 0.0 }, 6.0, 0.9);
+            let sel = cur == *key;
+            let ty = ty0 - 2.0 * hov;
+            if hov > 0.01 {
+                ui.cv.soft_shadow(tx, ty + 2.0, tw, tile_h, 14.0, 8.0, 3.0, 0.35 * hov);
+            }
+            ui.card(tx, ty, tw, tile_h);
+            // the look in miniature
+            let (mx, my, mw, mh2) = (tx + 10.0, ty + 10.0, tw - 20.0, 62.0);
+            ui.cv.fill_rrect_grad(mx, my, mw, mh2, 9.0, &[(0.0, Col::rgb(0x2B2A4A)), (1.0, Col::rgb(0x121220))], false);
+            let st = if *key == "islands" { "gallery" } else { crate::dock_look::preset_bundle(key).0 };
+            let st = if sel { style_now.as_str() } else { st };
+            let s = 12.0;
+            if *key == "islands" {
+                // three islands, like Danger Files' dock
+                let bw = [mw * 0.24, mw * 0.36, mw * 0.2];
+                let mut bx = mx + 6.0;
+                for (k, bw) in bw.iter().enumerate() {
+                    crate::dock_look::draw_panel(ui.cv, bx, my + mh2 - 22.0, *bw, 16.0, "floating", st);
+                    if k == 1 {
+                        for j in 0..4 {
+                            let c = if j == 0 { Col::rgb(crate::dock_look::ACCENT) } else { Col::white(0.55) };
+                            ui.cv.fill_rrect(bx + 5.0 + j as f32 * 13.0, my + mh2 - 19.0, 10.0, 10.0, 3.0, c);
+                        }
+                    }
+                    bx += bw + mw * 0.06;
+                }
+            } else {
+                let shape = crate::dock_look::Shape::of(key);
+                let n = 5.0;
+                let dw = n * s + (n - 1.0) * 4.0 + 12.0;
+                let dh = s + 10.0;
+                let dx = mx + (mw - dw) / 2.0;
+                let dy = my + mh2 - dh - shape.bottom_margin() * 0.5;
+                ui.set_clip(Some((mx, my, mw, mh2)));
+                crate::dock_look::draw_panel(ui.cv, dx, dy, dw, dh, key, st);
+                ui.set_clip(Some((SIDE + 1.0, TOP, W - SIDE - 2.0, H - TOP - 2.0)));
+                for j in 0..5 {
+                    let c = if j == 0 { Col::rgb(crate::dock_look::ACCENT) } else { Col::white(if st == "frost" { 0.0 } else { 0.55 }).lerp(Col::rgb(0x8A8FA8), if st == "frost" { 1.0 } else { 0.0 }) };
+                    let ix = dx + 6.0 + j as f32 * (s + 4.0);
+                    if shape == crate::dock_look::Shape::Minimal {
+                        ui.cv.soft_shadow(ix, dy + 5.0, s, s, 3.0, 3.0, 1.0, 0.4);
+                    }
+                    ui.cv.fill_rrect(ix, dy + 5.0, s, s, 3.5, c);
+                }
+            }
+            ui.cv.text(tx + 12.0, ty + 82.0, 13.0, Weight::Semibold, th.text, label);
+            ui.cv.text_wrap(tx + 12.0, ty + 100.0, 10.5, Weight::Regular, th.text2, desc, tw - 24.0, 13.0);
+            if sel {
+                ui.cv.stroke_rrect(tx - 1.0, ty - 1.0, tw + 2.0, tile_h + 2.0, 15.0, 2.0, th.accent);
+                ui.cv.fill_circle(tx + tw - 18.0, ty + 88.0, 8.0, th.accent);
+                icons::draw(ui.cv, Icon::Check, tx + tw - 24.0, ty + 82.0, 12.0, th.on_accent);
+            }
+            if r.clicked && !sel {
+                self.ddoc.apply_preset(key);
+                self.dock_changed(true);
+            }
+        }
+        let rows = (crate::dock_look::PRESETS.len() + cols - 1) / cols;
+        y += rows as f32 * (tile_h + gap) - gap + 8.0;
+        let note = if cur == "islands" {
+            "Islands is Danger Files' own dock: Danger OS runs it in place of its own, so there is still only one dock."
+        } else {
+            "Right-click the dock to switch styles any time. Animations follow Reduce motion and Windows' animation setting."
+        };
+        ui.cv.text_fit(x + 4.0, y, 12.0, Weight::Regular, th.text3, note, w);
+        y += 26.0;
 
         // look and motion
         y = self.section(ui, x, y, "Look and motion");
@@ -2080,7 +2207,9 @@ impl App {
 
     /// An app icon from the dock's icon cache, or a letter tile.
     fn app_icon(&self, ui: &mut Ui, x: f32, y: f32, s: f32, name: &str, path: &str) {
-        if let Some(img) = self.dock_icons.get(&icon_key(path)) {
+        if let Some(sec) = crate::dock_look::Section::parse(path) {
+            crate::dock_look::draw_section(ui.cv, sec, x, y, s);
+        } else if let Some(img) = self.dock_icons.get(&icon_key(path)) {
             ui.cv.image(x, y, s, s, img, 1.0);
         } else {
             letter_tile(ui.cv, x, y, s, name);
@@ -2097,12 +2226,12 @@ impl App {
         let dw = n as f32 * (s + gap) - gap + 2.0 * pad + extra;
         let dh = s + 2.0 * pad;
         let (x, y) = (cx - dw / 2.0, bottom - dh);
-        dock_panel(ui.cv, x, y, dw, dh, style);
+        crate::dock_look::draw_panel(ui.cv, x, y, dw, dh, &self.ddoc.preset(), style);
         let mut ix = x + pad;
         for (i, (name, path)) in apps.iter().take(n).enumerate() {
             self.app_icon(ui, ix, y + pad, s, name, path);
             if i % 3 == 0 && self.ddoc.get_bool("indicators", true) {
-                ui.cv.fill_circle(ix + s / 2.0, y + dh - pad * 0.45, 2.0, dock_fg(style).a(0.85));
+                ui.cv.fill_circle(ix + s / 2.0, y + dh - pad * 0.45, 2.0, Col::rgb(crate::dock_look::INDICATOR).a(0.9));
             }
             ix += s + gap;
         }
@@ -2224,7 +2353,7 @@ impl App {
             let (clicked, _) = ui.button(hid("tb-isl-test"), x + 20.0, iry + 10.0, "Test Dynamic Island Notification", Some(Icon::Check), true);
             if clicked {
                 let p = crate::config::dir().join("island_test.txt");
-                let _ = std::fs::write(p, "Hyalo v4.0|Dynamic Island Notifications are live!");
+                let _ = std::fs::write(p, "Danger OS v4.0|Dynamic Island Notifications are live!");
             }
         }
         y += ih_card + 22.0;
@@ -2308,7 +2437,7 @@ impl App {
 
     fn page_perf(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         let th = ui.th;
-        let mut y = self.header(ui, x, y, w, "Performance", "Hyalo only wakes up for a click, a settings change or a new folder window. Glass is drawn by Windows' compositor, so no dedicated GPU is needed.");
+        let mut y = self.header(ui, x, y, w, "Performance", "Danger OS only wakes up for a click, a settings change or a new folder window. Glass is drawn by Windows' compositor, so no dedicated GPU is needed.");
         let ch = 64.0 * 4.0;
         ui.card(x, y, w, ch);
         let mut ry = y;
@@ -2375,7 +2504,7 @@ impl App {
         }
         y += ch + 16.0;
 
-        // Widgets engine readout (hyalo-widgets.exe writes it when asked)
+        // Widgets engine readout (DangerOS-Widgets.exe writes it when asked)
         if !self.widgets_perf.is_empty() {
             y = self.section(ui, x, y + 6.0, "Widgets engine (live)");
             let rows: [(&str, &str, &str); 10] = [
@@ -2419,7 +2548,7 @@ impl App {
         let ch = 132.0;
         ui.card(x, y, w, ch);
         icons::logo(ui.cv, x + 62.0, y + ch / 2.0, 34.0, th.accent);
-        ui.cv.text(x + 116.0, y + 26.0, 24.0, Weight::Semibold, th.text, "Hyalo");
+        ui.cv.text(x + 116.0, y + 26.0, 24.0, Weight::Semibold, th.text, crate::brand::NAME);
         let ver = format!("Version {}", if self.status.version.is_empty() { env!("CARGO_PKG_VERSION") } else { &self.status.version });
         ui.cv.text(x + 116.0, y + 62.0, 13.0, Weight::Regular, th.text2, &ver);
         let os = if self.status.os_build >= 22000 { "Windows 11" } else { "Windows 10" };
@@ -2451,7 +2580,7 @@ impl App {
         if c {
             self.out.push(Out::Action(Action::RestoreDefaults));
         }
-        let (c, _) = ui.button_ex(hid("ab-uninst"), x + 30.0 + bw, by + 50.0, "Uninstall Hyalo…", Some(Icon::Trash), 2);
+        let (c, _) = ui.button_ex(hid("ab-uninst"), x + 30.0 + bw, by + 50.0, "Uninstall Danger OS…", Some(Icon::Trash), 2);
         if c {
             self.out.push(Out::Action(Action::Uninstall));
         }
@@ -2459,10 +2588,10 @@ impl App {
 
         y = self.section(ui, x, y, "If something goes wrong");
         let tips = [
-            "Hold Esc while Explorer starts and Hyalo stays out of it.",
-            "disable.cmd (next to hyalo.exe) turns the glass off immediately.",
-            "If Explorer restarts 3 times in 2 minutes, Hyalo turns its effect off by itself.",
-            "Hyalo never edits system files. Uninstall restores everything and restarts Explorer.",
+            "Hold Esc while Explorer starts and Danger OS stays out of it.",
+            "disable.cmd (next to DangerOS.exe) turns the glass off immediately.",
+            "If Explorer restarts 3 times in 2 minutes, Danger OS turns its effect off by itself.",
+            "Danger OS never edits system files. Uninstall restores everything and restarts Explorer.",
         ];
         let ch = 20.0 + tips.len() as f32 * 28.0 + 8.0;
         ui.card(x, y, w, ch);
@@ -2650,7 +2779,7 @@ pub fn explorer_mock(cv: &mut Canvas, x: f32, y: f32, w: f32, h: f32, l: &MockLo
     }
     let cx0 = x + nav_w + 8.0 * k;
     let lw = w - nav_w - 16.0 * k;
-    let files = ["Projects", "Invoices", "Hyalo", "Photos 2026", "notes.txt", "budget.xlsx", "trip.pdf"];
+    let files = ["Projects", "Invoices", "Danger OS", "Photos 2026", "notes.txt", "budget.xlsx", "trip.pdf"];
     for (i, n) in files.iter().enumerate() {
         let ly = by + 5.0 * k + i as f32 * row;
         if ly + row > by + bh {

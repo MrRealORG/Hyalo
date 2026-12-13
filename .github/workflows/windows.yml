@@ -1,0 +1,136 @@
+name: Windows build
+
+# Builds the whole Danger OS suite on Windows and uploads one artifact, DangerOS-win-x64:
+#   DangerOS.exe, DangerOS-Dock.exe, DangerOS-Widgets.exe, danger_glass.dll and, in files\, Danger Files.
+# The suite and Danger Files build on two runners at once; a third job packs them together.
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  suite:
+    name: Suite (glass DLL, DangerOS, dock, widgets)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            widgets -> target
+          shared-key: suite
+          cache-on-failure: true
+
+      - name: Glass DLL (CMake + MSVC)
+        run: |
+          cmake -S glass -B build/glass -A x64
+          cmake --build build/glass --config Release
+
+      - name: DangerOS.exe and DangerOS-Dock.exe
+        run: cargo build --release -p danger-os -p danger-dock --bin DangerOS --bin DangerOS-Dock
+
+      - name: DangerOS-Widgets.exe
+        working-directory: widgets
+        run: cargo build --release --bin DangerOS-Widgets
+
+      - name: Tests (settings UI, optimizer logic)
+        run: |
+          cargo test --release -p danger-ui
+          cargo test --release -p danger-os
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          $o = "out/suite"
+          New-Item -ItemType Directory -Force $o | Out-Null
+          Copy-Item build/glass/Release/danger_glass.dll $o
+          Copy-Item target/release/DangerOS.exe $o
+          Copy-Item target/release/DangerOS-Dock.exe $o
+          Copy-Item widgets/target/release/DangerOS-Widgets.exe $o
+          Get-ChildItem $o | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suite-part
+          path: out/suite
+          if-no-files-found: error
+          retention-days: 3
+
+  files:
+    name: Danger Files
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/files
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/files -> target
+          shared-key: files
+          cache-on-failure: true
+
+      - name: Build (profile ci = release without LTO)
+        run: cargo build --profile ci -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          $o = "../../out/files"
+          New-Item -ItemType Directory -Force $o | Out-Null
+          foreach ($n in 'dangerfiles.exe','directlook.exe','dangerfiles-shellguard.exe','dangerfiles-elevated.exe','dangerfiles-launcher.exe','dangerfiles_dialog.dll') {
+            Copy-Item "target/ci/$n" $o
+          }
+          Copy-Item LICENSE "$o/LICENSE-DangerFiles.txt"
+          Get-ChildItem $o | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files-part
+          path: out/files
+          if-no-files-found: error
+          retention-days: 3
+
+  package:
+    name: Package DangerOS-win-x64
+    needs: [suite, files]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: suite-part
+          path: pkg
+      - uses: actions/download-artifact@v4
+        with:
+          name: files-part
+          path: pkg/files
+      - name: Docs and scripts
+        shell: pwsh
+        run: |
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md, CHANGELOG.md, config.example.toml pkg
+          Copy-Item scripts/*.cmd pkg
+          Get-ChildItem -Recurse pkg | Format-Table FullName, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DangerOS-win-x64
+          path: pkg
+          if-no-files-found: error

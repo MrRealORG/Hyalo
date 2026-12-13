@@ -137,7 +137,7 @@ fn chrome_window(topmost: bool) -> HWND {
         if topmost {
             ex |= WS_EX_TOPMOST;
         }
-        CreateWindowExW(ex, w!("HyaloEditChrome"), w!("Hyalo edit"), WS_POPUP, 0, 0, 1, 1, HWND::default(), HMENU::default(), hinst(), None).unwrap_or_default()
+        CreateWindowExW(ex, w!("DangerOSEditChrome"), w!("Danger OS edit"), WS_POPUP, 0, 0, 1, 1, HWND::default(), HMENU::default(), hinst(), None).unwrap_or_default()
     }
 }
 
@@ -481,7 +481,7 @@ pub fn show_guides(a: &mut App, lines: &[(f32, f32, f32, f32)]) {
             match lines.get(n) {
                 Some(&(x0, y0, x1, y1)) => {
                     if g.is_invalid() {
-                        *g = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, w!("HyaloEditChrome"), w!(""), WS_POPUP, 0, 0, 1, 1, HWND::default(), HMENU::default(), hinst(), None).unwrap_or_default();
+                        *g = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, w!("DangerOSEditChrome"), w!(""), WS_POPUP, 0, 0, 1, 1, HWND::default(), HMENU::default(), hinst(), None).unwrap_or_default();
                         let acc = a.theme.accent_rgb;
                         let _ = SetLayeredWindowAttributes(*g, COLORREF(0), 235, LWA_ALPHA);
                         let _ = SetClassLongPtrW(*g, GCLP_HBRBACKGROUND, 0);
@@ -671,7 +671,7 @@ pub unsafe extern "system" fn chrome_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
 
 pub fn open_settings() {
     unsafe {
-        if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, w!("Local\\HyaloOpenWidgetSettings")) {
+        if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, w!("Local\\DangerOSOpenWidgetSettings")) {
             let _ = SetEvent(ev);
             let _ = CloseHandle(ev);
             return;
@@ -679,7 +679,7 @@ pub fn open_settings() {
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let h = dir.join("hyalo.exe");
+            let h = dir.join("DangerOS.exe");
             if h.exists() && widget::shell_open(&h.to_string_lossy(), Some("--settings widgets")) {
                 return;
             }
@@ -852,7 +852,7 @@ pub fn open_editor(a: &mut App, i: usize, kind: EditorKind) {
             EditorKind::Todo => (wd.cfg.x + (10.0 * k) as i32, wd.cfg.y + wd.ph - (52.0 * k) as i32, wd.pw - (20.0 * k) as i32, (42.0 * k) as i32),
             EditorKind::Search => return,
         };
-        let Ok(popup) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("HyaloNoteEdit"), w!("Edit"), WS_POPUP | WS_BORDER, x, y, w, h, HWND::default(), HMENU::default(), hinst(), None) else {
+        let Ok(popup) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("DangerOSNoteEdit"), w!("Edit"), WS_POPUP | WS_BORDER, x, y, w, h, HWND::default(), HMENU::default(), hinst(), None) else {
             return;
         };
         let pad = (10.0 * k) as i32;
@@ -887,7 +887,7 @@ pub fn open_editor(a: &mut App, i: usize, kind: EditorKind) {
 fn open_search_editor(a: &mut App) {
     close_editor(a, true);
     unsafe {
-        let Ok(popup) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("HyaloNoteEdit"), w!("Search"), WS_POPUP, -32000, -32000, 200, 30, HWND::default(), HMENU::default(), hinst(), None) else {
+        let Ok(popup) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("DangerOSNoteEdit"), w!("Search"), WS_POPUP, -32000, -32000, 200, 30, HWND::default(), HMENU::default(), hinst(), None) else {
             return;
         };
         let style = WINDOW_STYLE((WS_CHILD | WS_VISIBLE).0 | ES_AUTOHSCROLL as u32);

@@ -1,4 +1,4 @@
-//! Diagnostic log shared with hyalo_glass.dll: %APPDATA%\Hyalo\hyalo.log.
+//! Diagnostic log shared with danger_glass.dll: %APPDATA%\DangerOS\dangeros.log.
 //! Only rare events are written (start, injection, settings changes). Each line is a single
 //! append, so the daemon and the DLL inside Explorer can write to the same file.
 
@@ -9,15 +9,15 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 const MAX_BYTES: u64 = 1024 * 1024;
 
 pub fn path() -> PathBuf {
-    crate::config::dir().join("hyalo.log")
+    crate::config::dir().join("dangeros.log")
 }
 
-/// Called once at daemon start: keeps the log small by moving a big one to hyalo.old.log.
+/// Called once at daemon start: keeps the log small by moving a big one to dangeros.old.log.
 pub fn rotate() {
     let p = path();
     if let Ok(m) = std::fs::metadata(&p) {
         if m.len() > MAX_BYTES {
-            let old = crate::config::dir().join("hyalo.old.log");
+            let old = crate::config::dir().join("dangeros.old.log");
             let _ = std::fs::remove_file(&old);
             let _ = std::fs::rename(&p, &old);
         }

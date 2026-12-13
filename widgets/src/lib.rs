@@ -1,4 +1,4 @@
-//! Hyalo desktop widgets. Platform-independent parts (config, glass material, layout/design,
+//! Danger OS desktop widgets. Platform-independent parts (config, glass material, layout/design,
 //! weather parsing) live at the top level; the Windows engine is in `win`.
 pub mod astro;
 pub mod cal;

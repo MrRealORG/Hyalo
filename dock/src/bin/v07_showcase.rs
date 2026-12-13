@@ -1,8 +1,8 @@
-use hyalo_dock::control_center::{draw_control_center, ControlCenterState, CC_H, CC_MARGIN, CC_W};
-use hyalo_dock::core::{Backdrop, Style};
-use hyalo_dock::island::{draw_island, IslandHit, IslandNotif, IslandState, ISLAND_H, ISLAND_MARGIN, ISLAND_W};
-use hyalo_dock::topbar::{draw_topbar, TopBarState, TOPBAR_H};
-use hyalo_ui::gfx::{Canvas, Col, Fonts, Weight};
+use danger_dock::control_center::{draw_control_center, ControlCenterState, CC_H, CC_MARGIN, CC_W};
+use danger_dock::core::{Backdrop, Style};
+use danger_dock::island::{draw_island, IslandHit, IslandNotif, IslandState, ISLAND_H, ISLAND_MARGIN, ISLAND_W};
+use danger_dock::topbar::{draw_topbar, TopBarState, TOPBAR_H};
+use danger_ui::gfx::{Canvas, Col, Fonts, Weight};
 use std::path::PathBuf;
 
 fn load_fonts() -> Fonts {
@@ -186,7 +186,7 @@ fn main() {
     draw_control_center(&mut cc_cv, &cc_st, style, accent, Some(&cc_bd));
     blit_over(&mut scene, &cc_cv.pm, ccx as i32, ccy as i32);
 
-    let out_path = out_dir.join("hyalo-v4.0-liquid-island-preview.png");
+    let out_path = out_dir.join("danger-v4.0-liquid-island-preview.png");
     scene.save_png(&out_path).expect("save png");
     println!("Wrote {}", out_path.display());
 }

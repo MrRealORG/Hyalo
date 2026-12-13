@@ -2,15 +2,15 @@
 //! RGBA pixmaps via tiny-skia, 0% ongoing CPU and < 2 MB RAM).
 
 use crate::core::{Item, Kind};
-use hyalo_ui::gfx::{Canvas, Col, Fonts};
-use hyalo_ui::icons::{self, Icon};
+use danger_ui::gfx::{Canvas, Col, Fonts};
+use danger_ui::icons::{self, Icon};
 use tiny_skia::{FillRule, Paint, PathBuilder, Transform};
 
 pub fn draw_fallback(cv: &mut Canvas, x: f32, y: f32, s: f32, it: &Item) {
     match it.kind {
-        Kind::Downloads => hyalo_ui::app::stack_icon(cv, x, y, s, false),
-        Kind::Bin => hyalo_ui::app::stack_icon(cv, x, y, s, true),
-        _ => hyalo_ui::app::letter_tile(cv, x, y, s, &it.name),
+        Kind::Downloads => danger_ui::app::stack_icon(cv, x, y, s, false),
+        Kind::Bin => danger_ui::app::stack_icon(cv, x, y, s, true),
+        _ => danger_ui::app::letter_tile(cv, x, y, s, &it.name),
     }
 }
 
@@ -67,8 +67,8 @@ pub fn custom_icon(name: &str, path: &str, kind: Kind, px: u32, fonts: Fonts) ->
                 "Discord"
             } else if low.contains("notepad") {
                 "Notepad"
-            } else if low.contains("hyalo") {
-                "Hyalo Settings"
+            } else if low.contains("dangeros") {
+                "Danger OS Settings"
             } else if low.contains("this pc") || low.contains("computer") {
                 "This PC"
             } else {
@@ -238,7 +238,7 @@ pub fn preview_icon(which: &str, px: u32, fonts: Fonts) -> tiny_skia::Pixmap {
             let (a, b) = p(24.0, 18.0);
             cv.fill_rrect(a, b, 52.0 * k, 8.0 * k, 4.0 * k, Col::rgb(0x2F80ED));
         }
-        "Hyalo Settings" => {
+        "Danger OS Settings" => {
             let (cx, cy) = p(50.0, 50.0);
             icons::logo(&mut cv, cx, cy, 46.0 * k, Col::rgb(0x4C8DFF));
         }

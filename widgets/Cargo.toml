@@ -1,20 +1,20 @@
-# Hyalo desktop widgets engine (hyalo-widgets.exe). Standalone workspace so it builds
+# Danger OS desktop widgets engine (DangerOS-Widgets.exe). Standalone workspace so it builds
 # independently of the daemon/glass crates in the parent directory.
 [workspace]
 
 [package]
-name = "hyalo-widgets"
-version = "0.6.0"
+name = "danger-widgets"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
-description = "Hyalo desktop widgets: native iOS-style and liquid-glass widgets (cached wallpaper blur, Direct2D, layered windows) pinned to the desktop"
+description = "Danger OS desktop widgets: native iOS-style and liquid-glass widgets (cached wallpaper blur, Direct2D, layered windows) pinned to the desktop"
 
 [lib]
-name = "hyalo_widgets"
+name = "danger_widgets"
 path = "src/lib.rs"
 
 [[bin]]
-name = "hyalo-widgets"
+name = "DangerOS-Widgets"
 path = "src/main.rs"
 
 [[bin]]
@@ -87,3 +87,6 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[build-dependencies]
+embed-resource = "3"

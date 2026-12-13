@@ -1,2 +1,2 @@
-//! Settings model lives in hyalo-ui (shared with the settings window); re-exported here.
-pub use hyalo_ui::config::*;
+//! Settings model lives in danger-ui (shared with the settings window); re-exported here.
+pub use danger_ui::config::*;

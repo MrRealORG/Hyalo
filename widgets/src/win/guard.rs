@@ -1,4 +1,4 @@
-//! CPU guard (v0.4.1, kept in v0.5; "paint" now counts layered renders) for hyalo-widgets.exe: per-feature counters (relaxed atomics), a watchdog
+//! CPU guard (v0.4.1, kept in v0.5; "paint" now counts layered renders) for DangerOS-Widgets.exe: per-feature counters (relaxed atomics), a watchdog
 //! ticked every 10 s by a timer on the controller window, and backoff flags. The watchdog logs
 //! only when something is abnormal (at most every 30 s) and names the hot path, so the next
 //! widgets.log pinpoints a runaway loop. When the process itself is above 15% CPU and a counter

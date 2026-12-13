@@ -1,5 +1,5 @@
 //! Clean Explorer restart (used by Uninstall and "Restart Explorer"): the Restart Manager asks
-//! Explorer to close gracefully and starts it again, which unloads hyalo_glass.dll.
+//! Explorer to close gracefully and starts it again, which unloads danger_glass.dll.
 
 use crate::inject::explorer_pids;
 use crate::shared::wide;

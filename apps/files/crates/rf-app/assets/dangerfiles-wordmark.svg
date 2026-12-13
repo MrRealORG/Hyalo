@@ -1,0 +1,15 @@
+<!-- Danger Files wordmark: the mark and the name (Segoe UI on Windows). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5300 1000">
+<svg x="0" y="0" width="1000" height="1000" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C1C28"/><stop offset="1" stop-color="#0A0A10"/></linearGradient>
+    <clipPath id="lt"><polygon points="-1172.2,2847.9 2306.4,-2040.9 -138.0,-3780.1 -3616.5,1108.6"/></clipPath>
+    <clipPath id="rb"><polygon points="-1142.8,2868.8 2335.7,-2020.0 4780.1,-280.7 1301.5,4608.0"/></clipPath>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="216" fill="url(#bg)"/>
+  <rect x="49.5" y="49.5" width="925" height="925" rx="214.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="3"/>
+  <path fill-rule="nonzero" fill="#8F8DFF" clip-path="url(#lt)" d="M262 322 Q262 268 316 268 H424 Q452 268 470 288 L506 330 H708 Q762 330 762 384 V702 Q762 756 708 756 H316 Q262 756 262 702 Z"/>
+  <path fill-rule="nonzero" fill="#5E5CE6" clip-path="url(#rb)" d="M262 322 Q262 268 316 268 H424 Q452 268 470 288 L506 330 H708 Q762 330 762 384 V702 Q762 756 708 756 H316 Q262 756 262 702 Z"/>
+</svg>
+<text x="1150" y="690" font-family="Segoe UI Variable Display, Segoe UI, Inter, sans-serif" font-weight="600" font-size="560" letter-spacing="-8" fill="#f2f0ec">Danger Files</text>
+</svg>

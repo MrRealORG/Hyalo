@@ -7,7 +7,7 @@
 //!   apps & user files, web shortcuts (`g`, `yt`, `gh`, `gpt`, `r`, `w`), and AI mode (`Tab` / `? `).
 
 use crate::core::{Backdrop, Style};
-use hyalo_ui::gfx::{Canvas, Col, Weight};
+use danger_ui::gfx::{Canvas, Col, Weight};
 use std::path::PathBuf;
 use tiny_skia::Pixmap;
 
@@ -35,7 +35,7 @@ impl SpotKind {
         match self {
             SpotKind::Calc => "CALCULATOR",
             SpotKind::Color => "COLOR",
-            SpotKind::Ai => "HYALO AI",
+            SpotKind::Ai => "DANGER AI",
             SpotKind::App => "APPLICATIONS",
             SpotKind::File => "FILES & FOLDERS",
             SpotKind::Command => "SYSTEM",
@@ -262,7 +262,7 @@ pub fn evaluate(query: &str, ai_mode: bool, index: &[IndexedEntry]) -> Vec<SpotR
             .trim();
         if !prompt.is_empty() {
             let (ans, lines) = local_ai_assist(prompt);
-            out.push(make_res(SpotKind::Ai, ans.clone(), "Hyalo AI · Enter to copy".into(), lines, format!("copy:{ans}")));
+            out.push(make_res(SpotKind::Ai, ans.clone(), "Danger OS AI · Enter to copy".into(), lines, format!("copy:{ans}")));
         }
     }
 
@@ -354,7 +354,7 @@ pub fn evaluate(query: &str, ai_mode: bool, index: &[IndexedEntry]) -> Vec<SpotR
         ("Windows Settings", "Open system settings", "ms-settings:"),
         ("Terminal", "Open Windows Terminal / PowerShell", "wt.exe"),
         ("Screenshots", "Open Windows Snipping Tool", "ms-screenclip:"),
-        ("Hyalo Settings", "Configure Dock, Widgets & Explorer", "cmd:hyalo_settings"),
+        ("Danger OS Settings", "Configure Dock, Widgets & Explorer", "cmd:danger_settings"),
     ];
     for (title, sub, payload) in CMDS {
         if match_score(&low, &title.to_ascii_lowercase()).is_some() {
@@ -782,7 +782,7 @@ pub fn draw_spotlight(cv: &mut Canvas, st: &SpotlightState, style: Style, accent
     let tx = x + 52.0;
     let tw = w - 144.0;
     if st.query.is_empty() {
-        let ph = if st.ai_mode { "Ask Hyalo AI..." } else { "Spotlight Search" };
+        let ph = if st.ai_mode { "Ask Danger OS AI..." } else { "Spotlight Search" };
         cv.text_fit(tx, y + 17.0, 22.0, Weight::Regular, fg2.a(0.72), ph, tw);
     } else {
         let drawn_w = cv.text_fit(tx, y + 17.0, 22.0, Weight::Regular, fg, &st.query, tw);

@@ -1,6 +1,6 @@
 [package]
-name = "hyalo-ui"
-description = "Hyalo settings UI: a tiny immediate-mode UI drawn on the CPU (tiny-skia + fontdue). Platform independent; the Windows window lives in the daemon."
+name = "danger-ui"
+description = "Danger OS settings UI: a tiny immediate-mode UI drawn on the CPU (tiny-skia + fontdue). Platform independent; the Windows window lives in the daemon."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,7 +15,7 @@ png = []
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
-# png-format: gallery thumbnails rendered by hyalo-widgets.exe --gallery are PNG files
+# png-format: gallery thumbnails rendered by DangerOS-Widgets.exe --gallery are PNG files
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
 fontdue = { version = "0.9", default-features = false, features = ["std"] }
 

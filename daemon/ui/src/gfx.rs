@@ -468,6 +468,42 @@ impl Canvas {
         }
     }
 
+    /// Circular arc from `a0` to `a1` degrees (0 = right, clockwise in screen space), drawn as a polyline.
+    pub fn arc(&mut self, cx: f32, cy: f32, r: f32, a0: f32, a1: f32, width: f32, c: Col) {
+        if (a1 - a0).abs() < 0.5 {
+            return;
+        }
+        let n = (((a1 - a0).abs() / 6.0).ceil() as usize).clamp(2, 120);
+        let mut pb = PathBuilder::new();
+        for i in 0..=n {
+            let t = (a0 + (a1 - a0) * i as f32 / n as f32).to_radians();
+            let (x, y) = (cx + r * t.cos(), cy + r * t.sin());
+            if i == 0 {
+                pb.move_to(x, y);
+            } else {
+                pb.line_to(x, y);
+            }
+        }
+        if let Some(p) = pb.finish() {
+            self.stroke_path(&p, width, c);
+        }
+    }
+
+    /// Open polyline through `pts`.
+    pub fn polyline(&mut self, pts: &[(f32, f32)], width: f32, c: Col) {
+        if pts.len() < 2 {
+            return;
+        }
+        let mut pb = PathBuilder::new();
+        pb.move_to(pts[0].0, pts[0].1);
+        for p in &pts[1..] {
+            pb.line_to(p.0, p.1);
+        }
+        if let Some(p) = pb.finish() {
+            self.stroke_path(&p, width, c);
+        }
+    }
+
     /// Fills the whole canvas with `c`, except a rounded-rect hole (used for the live glass preview).
     pub fn fill_with_hole(&mut self, c: Col, hole: Option<(f32, f32, f32, f32, f32)>) {
         if !self.draw {

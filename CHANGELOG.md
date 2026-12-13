@@ -1,5 +1,67 @@
 # Changelog
 
+## v1.1 (unreleased): one dock for the whole suite
+
+**One dock, connected everywhere**
+- Danger OS now runs exactly one dock. Its style picks the program that draws it: **Islands** is Danger Files' own
+  dock (`files\dangerfiles.exe --dock`, Start/search/weather, apps, status and clock on three glass islands), every
+  other style is `DangerOS-Dock.exe`. DangerOS.exe starts the one that is wanted and stops the other
+  (`dangerfiles.exe --dock-ping` / `--dock-stop`); inside the suite Danger Files' "Show the dock" switch no longer
+  starts a second dock.
+- Shared design module `daemon/ui/src/dock_look.rs` (presets, panel shapes, section icons, drive-usage colours),
+  used by DangerOS-Dock.exe and both settings previews.
+- Existing docks switch once to the Danger Files look (Islands) and gain the suite pins; new docks start that way.
+
+**Dock styles and motion**
+- Seven styles: Islands, Floating, Pill, Bar (flush with the bottom edge), Minimal (no panel, icon shadows),
+  Compact, Frost. Picker with live miniatures in Settings > Dock, and on the dock's right-click menu.
+- Animations: magnification, launch bounce, auto-hide slide (as before), plus an indigo running-indicator pulse on
+  launch / bring-to-front, an indigo bar under the frontmost app, icons that grow in when they appear, and icons that
+  slide to their new place after a reorder. Windows' "Animation effects" switch and Reduce motion turn them off; the
+  dock still only animates while something moves (no idle timer).
+
+**Icons and pins**
+- Section pins (`danger:optimize`, `danger:widgets`, `danger:settings`, `danger:cleanup`, `danger:dock`) with drawn
+  Lucide-style icons on indigo/graphite tiles; Danger Files is pinned with its own exe icon. In the Islands dock,
+  Danger Files and Danger OS (Optimize) are pinned automatically.
+
+**Danger Files in the suite**
+- Accent follows the suite's indigo `#5E5CE6` (unless a colour is picked in Danger Files' settings).
+- Drive bars: indigo while there is room, amber from 75 %, warm red from 90 % (no green).
+- Drive cards 85 % full or more get a **Free up space** button that opens Danger OS > Optimize
+  (`--settings optimize --drive X:`); the sidebar gets a **Danger OS** entry.
+
+## v1.0 (2026-12-13): Danger OS
+
+Hyalo is now **Danger OS**. Built and unit-tested on Windows by GitHub Actions (`.github/workflows/windows.yml`,
+artifact `DangerOS-win-x64`); the Optimize tools have not been run on a real PC yet.
+
+**Rename**
+- Suite renamed Hyalo -> Danger OS: `DangerOS.exe`, `DangerOS-Dock.exe`, `DangerOS-Widgets.exe`, `danger_glass.dll`,
+  `shared/danger_shared.h`, crates `danger-os`, `danger-ui`, `danger-dock`. The product name lives in
+  `daemon/ui/src/brand.rs`.
+- New suite and Danger Files logos (`shared/res/logo-*`), indigo `#5E5CE6` accent, new tray icon.
+- First start moves `%APPDATA%\Hyalo` to `%APPDATA%\DangerOS` and replaces the old "Hyalo" startup entry, so
+  settings, widgets and dock carry over.
+
+**Danger Files**
+- New file manager under `apps/files`, based on rustyfiles by gelenmedya (MIT): tabs, dual panes, archives that open
+  like folders, preview on Space. Ships as `files\dangerfiles.exe`; open it from the tray menu or Home > Apps.
+- No calls to the upstream project (no update feed, no result upload, no remote add-on list).
+
+**Optimize** (settings > Optimize, or tray > Optimize...)
+- Overview with health score and suggestions, live CPU / memory / drive / network tiles, Boost and Undo Boost,
+  restore point, Undo all.
+- Apps (live per-app usage, End task, Trim idle apps), Startup (Run keys, Startup folder, other apps' scheduled
+  tasks, switched the way Task Manager does), Cleanup, Disk (largest folders, duplicates to the Recycle Bin),
+  Tweaks, Privacy and Tools.
+- Every change goes to an undo journal. Admin steps run in an elevated copy of `DangerOS.exe` that accepts only a
+  fixed list of operations. Defender, the firewall, UAC, Windows Update and services are never touched.
+
+**Build**
+- `.github/workflows/windows.yml`: glass DLL (CMake + MSVC), suite and widgets, Danger Files (`ci` profile) on
+  parallel runners, packed into one `DangerOS-win-x64` artifact. `build.ps1` / `build.sh` updated for the new names.
+
 ## v0.6 (2026-12-04): dock, Explorer redesign, settings in the gallery look
 
 Not run on Windows yet. Cross-compiled on Linux; UI and dock logic covered by unit tests.

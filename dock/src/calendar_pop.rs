@@ -2,7 +2,7 @@
 //! 0% idle CPU when closed; real blurred wallpaper glass; smooth soft shadow; interactive day selection & focus presets.
 
 use crate::core::{Backdrop, Style};
-use hyalo_ui::gfx::{Canvas, Col, Weight};
+use danger_ui::gfx::{Canvas, Col, Weight};
 use tiny_skia::PathBuilder;
 
 pub const CAL_W: f32 = 320.0;

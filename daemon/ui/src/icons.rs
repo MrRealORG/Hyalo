@@ -308,40 +308,33 @@ pub fn draw(cv: &mut Canvas, icon: Icon, x: f32, y: f32, size: f32, col: Col) {
     }
 }
 
-/// Hyalo's logo: a glass disc with a bright rim and a highlight.
+/// The Danger OS mark (shared/res/logo-suite.svg, rendered to 256 px) centred at (cx, cy), about 2·r wide.
 pub fn logo(cv: &mut Canvas, cx: f32, cy: f32, r: f32, accent: Col) {
+    let _ = accent;
+    draw_mark(cv, cx, cy, r, mark_suite());
+}
+
+/// The Danger Files mark, same size rules as [`logo`].
+pub fn logo_files(cv: &mut Canvas, cx: f32, cy: f32, r: f32) {
+    draw_mark(cv, cx, cy, r, mark_files());
+}
+
+fn draw_mark(cv: &mut Canvas, cx: f32, cy: f32, r: f32, img: Option<&'static tiny_skia::Pixmap>) {
     if !cv.draw {
         return;
     }
-    // Modern Windows 11 Fluent Liquid-Glass 4-Pane Logo (crisp rounded 2x2 glass tiles)
-    let gap = (r * 0.16).max(1.2);
-    let cell = (r * 1.48 - gap) * 0.5;
-    let x0 = cx - cell - gap * 0.5;
-    let y0 = cy - cell - gap * 0.5;
-    let x1 = cx + gap * 0.5;
-    let y1 = cy + gap * 0.5;
-    let cr = (cell * 0.24).max(1.2);
-
-    // Subtle Fluent luminous glow behind the 4 panes
-    cv.glow(cx, cy, r * 1.15, accent.a(0.28));
-
-    // Cohesive ice-white to Fluent sky-blue gradient across the 4 glass panes
-    let tl_t = Col::rgb(0xE0F2FE);
-    let tl_b = Col::rgb(0x7DD3FC);
-    let tr_t = Col::rgb(0xBAE6FD);
-    let tr_b = Col::rgb(0x38BDF8);
-    let bl_t = Col::rgb(0x93C5FD);
-    let bl_b = Col::rgb(0x3B82F6);
-    let br_t = Col::rgb(0x60A5FA);
-    let br_b = Col::rgb(0x2563EB);
-
-    for (px, py, c0, c1) in [
-        (x0, y0, tl_t, tl_b),
-        (x1, y0, tr_t, tr_b),
-        (x0, y1, bl_t, bl_b),
-        (x1, y1, br_t, br_b),
-    ] {
-        cv.fill_rrect_grad(px, py, cell, cell, cr, &[(0.0, c0), (1.0, c1)], false);
-        cv.stroke_rrect(px + 0.3, py + 0.3, cell - 0.6, cell - 0.6, cr, 0.7, Col::white(0.32));
+    let s = r * 2.1;
+    if let Some(img) = img {
+        cv.image(cx - s / 2.0, cy - s / 2.0, s, s, img, 1.0);
     }
+}
+
+fn mark_suite() -> Option<&'static tiny_skia::Pixmap> {
+    static M: std::sync::OnceLock<Option<tiny_skia::Pixmap>> = std::sync::OnceLock::new();
+    M.get_or_init(|| tiny_skia::Pixmap::decode_png(include_bytes!("../../../shared/res/logo-suite-256.png")).ok()).as_ref()
+}
+
+fn mark_files() -> Option<&'static tiny_skia::Pixmap> {
+    static M: std::sync::OnceLock<Option<tiny_skia::Pixmap>> = std::sync::OnceLock::new();
+    M.get_or_init(|| tiny_skia::Pixmap::decode_png(include_bytes!("../../../shared/res/logo-files-256.png")).ok()).as_ref()
 }

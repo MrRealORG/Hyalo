@@ -61,7 +61,7 @@ pub fn apply(collapse: bool) {
     }
 }
 
-/// Puts back the value saved before Hyalo collapsed the ribbon.
+/// Puts back the value saved before Danger OS collapsed the ribbon.
 pub fn restore() {
     let Ok(t) = std::fs::read_to_string(backup_path()) else { return };
     let prev = t.trim().parse::<u32>().ok();

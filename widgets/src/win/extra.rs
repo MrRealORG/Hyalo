@@ -1,7 +1,7 @@
 //! v0.6 data sources, each started only while a widget that shows it exists:
 //!   * Screen Time: foreground-window changes only (the WinEvent hook the engine already has)
 //!     plus the minute tick; idle (no input for 5 min), locked and display-off time is not
-//!     counted. Today's totals are kept in %APPDATA%\Hyalo\screentime.txt.
+//!     counted. Today's totals are kept in %APPDATA%\DangerOS\screentime.txt.
 //!   * Clipboard history: AddClipboardFormatListener, text only, last 5, memory only, opt-in.
 //!     Content marked "exclude from monitoring" / "not for history" (password managers) is
 //!     skipped.
@@ -142,7 +142,7 @@ impl ScreenTimer {
         self.account(hour);
         self.roll_day(today);
         let cls = super::class_name(hwnd);
-        if hwnd.is_invalid() || matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "HyaloWidget" | "HyaloEditChrome") {
+        if hwnd.is_invalid() || matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "DangerOSWidget" | "DangerOSEditChrome") {
             self.cur = None;
             return;
         }

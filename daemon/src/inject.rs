@@ -1,4 +1,4 @@
-//! Loads hyalo_glass.dll into explorer.exe with a short-lived WH_GETMESSAGE hook
+//! Loads danger_glass.dll into explorer.exe with a short-lived WH_GETMESSAGE hook
 //! (documented SetWindowsHookEx mechanism; no CreateRemoteThread, no admin rights).
 //! The DLL pins itself on load, so the hook is removed again right after.
 
@@ -23,7 +23,7 @@ pub struct Injector {
 }
 
 impl Injector {
-    /// Loads the DLL into hyalo.exe (where it is inert) only to obtain the hook procedure.
+    /// Loads the DLL into DangerOS.exe (where it is inert) only to obtain the hook procedure.
     pub fn new(dll: &Path) -> Option<Injector> {
         let w = wide(&dll.to_string_lossy());
         unsafe {
@@ -34,8 +34,8 @@ impl Injector {
                     return None;
                 }
             };
-            let Some(p) = GetProcAddress(module, s!("HyaloGetMsgProc")) else {
-                hlog!("HyaloGetMsgProc export not found in {}", dll.display());
+            let Some(p) = GetProcAddress(module, s!("DangerOSGetMsgProc")) else {
+                hlog!("DangerOSGetMsgProc export not found in {}", dll.display());
                 return None;
             };
             Some(Injector { module, proc_: Some(std::mem::transmute(p)) })

@@ -1,4 +1,4 @@
-//! v0.4.1 CPU guard for hyalo.exe (tray + settings window): per-feature counters, a watchdog
+//! v0.4.1 CPU guard for DangerOS.exe (tray + settings window): per-feature counters, a watchdog
 //! ticked every 10 s by a timer on the hidden daemon window, and backoff flags. Logs only when
 //! something is abnormal (at most every 30 s), naming the hot path.
 
@@ -92,7 +92,7 @@ impl Watchdog {
         let hot = pct > 15.0;
         if (any || hot) && self.last_log.map(|t| t.elapsed().as_secs() >= 30).unwrap_or(true) {
             self.last_log = Some(Instant::now());
-            let mut s = format!("watchdog: hyalo.exe cpu {:.1}% (machine, {} cpus) over {:.1}s; per second:", pct, self.ncpu as u32, dt);
+            let mut s = format!("watchdog: DangerOS.exe cpu {:.1}% (machine, {} cpus) over {:.1}s; per second:", pct, self.ncpu as u32, dt);
             for (i, v) in rate.iter().enumerate() {
                 if *v >= 0.05 {
                     s.push_str(&format!(" {}={:.1}", NAMES[i], v));

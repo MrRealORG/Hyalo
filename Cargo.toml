@@ -1,11 +1,11 @@
 [workspace]
 members = ["daemon", "daemon/ui", "dock"]
-# widgets/ is its own workspace (hyalo-widgets.exe), built by widgets/build.sh
-exclude = ["widgets"]
+# widgets/ is its own workspace (DangerOS-Widgets.exe); apps/files is Danger Files (its own workspace)
+exclude = ["widgets", "apps"]
 resolver = "2"
 
 [workspace.package]
-version = "0.6.0"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
 

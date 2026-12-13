@@ -157,7 +157,7 @@ pub fn create(a: &mut App, idx: usize, mut cfg: WidgetCfg, kind: Kind) -> Option
             ex |= WS_EX_LAYERED;
         }
         let owner = if a.owner_mode { a.owner } else { HWND::default() };
-        let mk = |owner: HWND| CreateWindowExW(ex, w!("HyaloWidget"), w!("Hyalo widget"), WS_POPUP | WS_CLIPCHILDREN, cfg.x, cfg.y, 1, 1, owner, HMENU::default(), hinst(), None);
+        let mk = |owner: HWND| CreateWindowExW(ex, w!("DangerOSWidget"), w!("Danger OS widget"), WS_POPUP | WS_CLIPCHILDREN, cfg.x, cfg.y, 1, 1, owner, HMENU::default(), hinst(), None);
         let hwnd = match mk(owner) {
             Ok(h) => h,
             Err(e) => {
@@ -168,7 +168,7 @@ pub fn create(a: &mut App, idx: usize, mut cfg: WidgetCfg, kind: Kind) -> Option
         let shadow = if glass_mode {
             HWND::default()
         } else {
-            CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("HyaloWidgetShadow"), w!(""), WS_POPUP, cfg.x, cfg.y, 1, 1, owner, HMENU::default(), hinst(), None).unwrap_or_default()
+            CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("DangerOSWidgetShadow"), w!(""), WS_POPUP, cfg.x, cfg.y, 1, 1, owner, HMENU::default(), hinst(), None).unwrap_or_default()
         };
         let theme = a.theme;
         let mut wd = Widget {
@@ -894,7 +894,7 @@ fn desktop_insert_after(owner: HWND, me: HWND) -> Option<HWND> {
             return None;
         }
         let mut prev = GetWindow(owner, GW_HWNDPREV).unwrap_or_default();
-        while !prev.is_invalid() && (prev == me || class_name(prev) == "HyaloWidgetShadow") {
+        while !prev.is_invalid() && (prev == me || class_name(prev) == "DangerOSWidgetShadow") {
             prev = GetWindow(prev, GW_HWNDPREV).unwrap_or_default();
         }
         if prev.is_invalid() {

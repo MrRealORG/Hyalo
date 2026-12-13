@@ -1,4 +1,4 @@
-# hyalo-widgets.exe: Hyalo desktop widgets engine (v0.6)
+# DangerOS-Widgets.exe: Danger OS desktop widgets engine (v0.6)
 
 Native desktop widgets for Windows 10 (1809+, tuned for 22H2 / 19045) and Windows 11, written in
 Rust with Direct2D, WIC and UpdateLayeredWindow. There is no WebView. All widgets share one
@@ -9,7 +9,7 @@ process, one UI thread and one message loop.
 > code (`glass.rs`) with tiny-skia and Inter instead of Direct2D and Segoe UI Variable.
 
 **Build** (Linux, mingw-w64 + Rust `x86_64-pc-windows-gnu`): `./build.sh` produces
-`out/hyalo-widgets.exe`. `cargo test --lib` runs the config, migration, calendar, weather, glass,
+`out/DangerOS-Widgets.exe`. `cargo test --lib` runs the config, migration, calendar, weather, glass,
 squircle, spring, calculator, sun/moon, palette, pixel-font and gallery-layout tests
 (`cargo test --release --lib bench -- --ignored --nocapture` prints the glass timings).
 
@@ -97,7 +97,7 @@ Kind names (the `kind` key) in gallery order:
 
 ## Edit mode
 
-Open edit mode from the settings app (**Arrange on desktop**), `hyalo-widgets.exe --edit`, or a
+Open edit mode from the settings app (**Arrange on desktop**), `DangerOS-Widgets.exe --edit`, or a
 widget's right-click menu.
 
 - Drag widgets with snapping and alignment guides (hold Alt to place freely). The widget lifts
@@ -109,7 +109,7 @@ widget's right-click menu.
   colour, clipboard history, lock, settings, remove.
 - Positions are saved per monitor.
 
-## Config: `%APPDATA%\Hyalo\widgets.toml` (format version 6)
+## Config: `%APPDATA%\DangerOS\widgets.toml` (format version 6)
 
 **Top level:** `version = 6`, `enabled`, `renderer` (`"glass"` or `"live"`), `preset`
 (`auto` (iOS, follows light/dark)/`ios`/`ios-dark`/`ios-light`/`liquid`/`frost`/`midnight`/
@@ -143,7 +143,7 @@ A v4 file (with no `version`) is migrated once to a fresh default layout.
 | `--gallery [dir]` | Writes the thumbnail PNGs plus `stamp.txt` |
 | `--geocode <city> [outfile]` | Writes tab-separated city search results |
 
-Named events: `Local\HyaloWidgetsQuit`, `…Edit`, `…Perf` and `…Gallery`.
+Named events: `Local\DangerOSWidgetsQuit`, `…Edit`, `…Perf` and `…Gallery`.
 
 ## Performance design
 
@@ -152,7 +152,7 @@ Named events: `Local\HyaloWidgetsQuit`, `…Edit`, `…Perf` and `…Gallery`.
   (`animFrame`) and switches animations off if one never settles.
 - Screen Time listens to foreground-window changes only (the WinEvent hook that already
   existed) plus the minute tick; idle (> 5 min without input), locked and display-off time is
-  not counted. Today's totals are kept in `%APPDATA%\Hyalo\screentime.txt`.
+  not counted. Today's totals are kept in `%APPDATA%\DangerOS\screentime.txt`.
 - Clipboard history uses AddClipboardFormatListener only while a Clipboard widget has
   capture on; text only, last 5 items, memory only. Items that password managers mark
   "exclude from monitoring" or "not for history" are skipped.
@@ -166,7 +166,7 @@ Named events: `Local\HyaloWidgetsQuit`, `…Edit`, `…Perf` and `…Gallery`.
 - Everything pauses when maximised or full-screen windows cover the desktop, when the session is
   locked, and when the display is off.
 - The v0.4.1 guards and the 10 s CPU watchdog are kept.
-- Render times and CPU and RAM use are written to `%APPDATA%\Hyalo\widgets-perf.txt` when the
+- Render times and CPU and RAM use are written to `%APPDATA%\DangerOS\widgets-perf.txt` when the
   settings app's Performance page asks for them.
 
 Measured on the Linux build machine with the same composition code (v0.6, squircle corners): the
@@ -174,4 +174,4 @@ wallpaper cache takes about 55 ms once at 1080p. Composing one glass base takes 
 for small, 5.5 ms for medium and 20 ms for large at 150 %. Bases are cached and recomposed only
 when a widget moves, resizes, changes theme or the wallpaper changes.
 
-The log is `%APPDATA%\Hyalo\widgets.log`.
+The log is `%APPDATA%\DangerOS\widgets.log`.

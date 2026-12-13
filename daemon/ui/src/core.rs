@@ -124,7 +124,7 @@ impl Theme {
             sep: Col::white(0.075),
             danger: Col::rgb(0xFF6B6B),
             warn: Col::rgb(0xFFC857),
-            ok: Col::rgb(0x34D399),
+            ok: Col::rgb(0xA5B4FC),
         }
     }
 }

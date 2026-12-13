@@ -1,16 +1,16 @@
 [package]
-name = "hyalo"
-description = "Hyalo tray daemon + settings window: glass effects for File Explorer"
+name = "danger-os"
+description = "Danger OS tray daemon + settings window: glass effects for File Explorer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "hyalo"
+name = "DangerOS"
 path = "src/main.rs"
 
 [dependencies]
-hyalo-ui = { path = "ui" }
+danger-ui = { path = "ui" }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
 serde = { version = "1", features = ["derive"] }
 toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
@@ -19,6 +19,15 @@ toml = { version = "0.8", default-features = false, features = ["parse", "displa
 version = "0.58"
 features = [
   "Win32_Foundation",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_IO",
+  "Win32_System_Ole",
+  "Win32_System_Variant",
+  "Win32_System_TaskScheduler",
+  "Win32_System_Performance",
+  "Win32_Networking_WinSock",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_NetworkManagement_IpHelper",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Security",
@@ -43,3 +52,6 @@ features = [
   "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",
 ]
+
+[build-dependencies]
+embed-resource = "3"

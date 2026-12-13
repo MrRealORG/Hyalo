@@ -1,5 +1,5 @@
 //! The dock itself, independent of the OS: items, magnification physics, layout, hit-testing
-//! and drawing (tiny-skia through hyalo-ui's canvas). hyalo-dock.exe feeds it pointer events
+//! and drawing (tiny-skia through danger-ui's canvas). DangerOS-Dock.exe feeds it pointer events
 //! and presents the pixels with UpdateLayeredWindow; the Linux preview renders the same frames
 //! to PNG.
 //!
@@ -7,7 +7,8 @@
 //! window; magnified icons grow upward out of it, into transparent pixels (which a layered
 //! window does not hit-test, so the desktop under them stays clickable).
 
-use hyalo_ui::gfx::{Canvas, Col, Weight};
+use danger_ui::dock_look::Shape;
+use danger_ui::gfx::{Canvas, Col, Weight};
 use tiny_skia::{Pixmap, Transform};
 
 // ------------------------------------------------------------------------------------------
@@ -116,6 +117,10 @@ pub struct Item {
     /// Launch bounce: seconds left (0 = not bouncing) and phase.
     bounce_left: f32,
     bounce_t: f32,
+    /// Running-indicator pulse: seconds left (0 = steady dot).
+    pulse_left: f32,
+    /// Slide offset (DIP along the dock) left over from a reorder; springs back to 0.
+    shift: Spring,
 }
 
 impl Item {
@@ -135,6 +140,8 @@ impl Item {
             press: Spring::new(0.0),
             bounce_left: 0.0,
             bounce_t: 0.0,
+            pulse_left: 0.0,
+            shift: Spring::new(0.0),
         }
     }
     pub fn is_bouncing(&self) -> bool {
@@ -144,6 +151,8 @@ impl Item {
 
 /// One bounce lasts this long; at most three.
 pub const BOUNCE_PERIOD: f32 = 0.62;
+/// The running indicator pulses this long after an app starts or is brought forward.
+pub const PULSE_TIME: f32 = 1.8;
 
 pub struct Look {
     pub icon: f32,
@@ -151,11 +160,23 @@ pub struct Look {
     pub style: Style,
     pub indicators: bool,
     pub reduce_motion: bool,
+    /// The preset's panel shape (dock_look::Shape): floating, pill, bar or minimal.
+    pub shape: Shape,
+    /// Running-indicator colour (Danger OS indigo).
+    pub indicator: Col,
 }
 
 impl Default for Look {
     fn default() -> Look {
-        Look { icon: 48.0, mag: 76.0, style: Style::Gallery, indicators: true, reduce_motion: false }
+        Look {
+            icon: 48.0,
+            mag: 76.0,
+            style: Style::Gallery,
+            indicators: true,
+            reduce_motion: false,
+            shape: Shape::Floating,
+            indicator: Col::rgb(danger_ui::dock_look::INDICATOR),
+        }
     }
 }
 
@@ -198,6 +219,8 @@ pub struct Dock {
     pub backdrop_gen: u32,
     /// When true (hover preview popup is visible), hide the small floating label pill so it never jitters.
     pub suppress_label: bool,
+    /// Set after the first frame: icons added later grow in, the first ones are simply there.
+    started: bool,
 }
 
 /// The panel's soft shadow, rendered once per panel height / scale as three slices (left,
@@ -242,6 +265,7 @@ impl Dock {
             glass: std::cell::RefCell::new(None),
             backdrop_gen: 0,
             suppress_label: false,
+            started: false,
         }
     }
 
@@ -315,7 +339,7 @@ impl Dock {
                 let t = (i as f32 + 1.0) / n as f32;
                 let g = spread * t;
                 let aa = (a * (1.0 - t) * (1.0 - t) * 0.9 + a * 0.02) / n as f32 * 2.2;
-                if let Some(p) = hyalo_ui::gfx::rrect_path(m - g, m - g + dy, w0 + 2.0 * g, ph + 2.0 * g, r + g) {
+                if let Some(p) = danger_ui::gfx::rrect_path(m - g, m - g + dy, w0 + 2.0 * g, ph + 2.0 * g, r + g) {
                     let mut paint = tiny_skia::Paint::default();
                     paint.set_color(tiny_skia::Color::from_rgba(0.0, 0.0, 0.0, aa.clamp(0.0, 1.0)).unwrap());
                     paint.anti_alias = true;
@@ -359,7 +383,7 @@ impl Dock {
     }
     /// Distance from the window bottom to the panel bottom.
     pub fn bottom_margin(&self) -> f32 {
-        8.0
+        self.look.shape.bottom_margin()
     }
     fn divider_w(&self) -> f32 {
         self.gap() * 2.0 + 1.0
@@ -449,6 +473,9 @@ impl Dock {
         }
         let left = xs.first().map(|v| v.0).unwrap_or(self.ww / 2.0) - pad;
         let right = xs.last().map(|v| v.0 + v.1).unwrap_or(self.ww / 2.0) + pad;
+        for (i, v) in xs.iter_mut().enumerate() {
+            v.0 += self.items[i].shift.x;
+        }
         let ph = self.panel_h();
         let slide = self.hide.x * (ph + self.bottom_margin() + 4.0);
         let py = self.wh - self.bottom_margin() - ph + slide;
@@ -497,6 +524,45 @@ impl Dock {
         self.hover = p.and_then(|(x, y)| self.hit(x, y));
     }
 
+    /// Replaces the items; an item that moved slides from its old place to the new one, and an
+    /// item that is new grows in from nothing (both springs, so idle cost stays zero).
+    /// Where each item is drawn now, by key (take it before replacing the items).
+    pub fn positions(&self) -> std::collections::HashMap<String, f32> {
+        if self.items.is_empty() {
+            return Default::default();
+        }
+        let g = self.geometry();
+        self.items.iter().zip(g.xs.iter()).map(|(it, (x, _))| (it.key.clone(), *x)).collect()
+    }
+    pub fn set_items(&mut self, items: Vec<Item>, split: usize, old: &std::collections::HashMap<String, f32>) {
+        self.items = items;
+        self.split = split.min(self.items.len());
+        if old.is_empty() || self.look.reduce_motion {
+            return;
+        }
+        let g = self.geometry();
+        for (it, (x, _)) in self.items.iter_mut().zip(g.xs.iter()) {
+            if let Some(ox) = old.get(&it.key) {
+                let d = ox - (x - it.shift.x);
+                if d.abs() > 0.5 {
+                    it.shift.snap(d);
+                }
+            }
+        }
+    }
+    /// Pulses item `i`'s running indicator (an app started or came forward).
+    pub fn start_pulse(&mut self, i: usize) {
+        if self.look.reduce_motion {
+            return;
+        }
+        if let Some(it) = self.items.get_mut(i) {
+            it.pulse_left = PULSE_TIME;
+        }
+    }
+    pub fn is_animating_item(&self, i: usize) -> bool {
+        self.items.get(i).map(|it| it.pulse_left > 0.0 || it.bounce_left > 0.0 || it.shift.x != 0.0).unwrap_or(false)
+    }
+
     pub fn start_bounce(&mut self, i: usize) {
         if self.look.reduce_motion {
             return;
@@ -504,6 +570,7 @@ impl Dock {
         if let Some(it) = self.items.get_mut(i) {
             it.bounce_left = BOUNCE_PERIOD * 3.0;
             it.bounce_t = 0.0;
+            it.pulse_left = PULSE_TIME;
         }
     }
     pub fn stop_bounce(&mut self, i: usize) {
@@ -520,12 +587,29 @@ impl Dock {
         let rm = self.look.reduce_motion;
         let targets = self.targets();
         let mut moving = false;
+        let grow_in = self.started;
+        self.started = true;
         for (i, it) in self.items.iter_mut().enumerate() {
             let t = targets[i];
-            if it.size.x <= 0.0 || rm {
+            if rm || (!grow_in && it.size.x <= 0.0) {
                 it.size.snap(t);
             } else {
+                if it.size.x <= 0.0 {
+                    // a new icon grows in from a dot
+                    it.size.x = t * 0.05;
+                }
                 moving |= it.size.step(t, 7.2, 0.88, dt);
+            }
+            if it.shift.x != 0.0 {
+                if rm {
+                    it.shift.snap(0.0);
+                } else {
+                    moving |= it.shift.step(0.0, 4.2, 0.82, dt);
+                }
+            }
+            if it.pulse_left > 0.0 {
+                it.pulse_left = (it.pulse_left - dt).max(0.0);
+                moving |= it.pulse_left > 0.0;
             }
             let pt = if self.pressed == Some(i) { 1.0 } else { 0.0 };
             if rm {
@@ -576,13 +660,18 @@ impl Dock {
         let geo = self.geometry();
         let (px, py, pw, ph) = geo.panel;
         let (_, _, _, _, rim, fg) = self.look.style.material();
-        let r = (ph * 0.34).min(22.0);
-        // shadow
-        self.draw_shadow(cv, px, py, pw, ph, r);
-        // glass: the blurred wallpaper, the tint and a soft sheen; then a crisp rim
-        self.draw_glass(cv, px, py, pw, ph, r);
-        cv.stroke_rrect(px, py, pw, ph, r, 1.0, Col::white(rim));
-        cv.fill_rrect_grad(px + r, py, pw - 2.0 * r, 1.2, 0.6, &[(0.0, Col::white(0.0)), (0.5, Col::white(rim * 1.6)), (1.0, Col::white(0.0))], true);
+        let shape = self.look.shape;
+        let r = shape.radius(ph);
+        if shape.has_panel() {
+            // a bar runs off the bottom edge: its lower corners are outside the window
+            let dh = if shape == Shape::Bar { ph + r } else { ph };
+            // shadow
+            self.draw_shadow(cv, px, py, pw, dh, r);
+            // glass: the blurred wallpaper, the tint and a soft sheen; then a crisp rim
+            self.draw_glass(cv, px, py, pw, dh, r);
+            cv.stroke_rrect(px, py, pw, dh, r, 1.0, Col::white(rim));
+            cv.fill_rrect_grad(px + r, py, pw - 2.0 * r, 1.2, 0.6, &[(0.0, Col::white(0.0)), (0.5, Col::white(rim * 1.6)), (1.0, Col::white(0.0))], true);
+        }
         if let Some(dx) = geo.divider {
             cv.fill_rrect(dx, py + geo.pad + 2.0, 1.0, ph - 2.0 * geo.pad - 4.0, 0.5, fg.a(0.22));
         }
@@ -601,15 +690,33 @@ impl Dock {
                 let decay = 0.65 + 0.35 * (it.bounce_left / (3.0 * BOUNCE_PERIOD)).min(1.0);
                 iy -= h * s * 0.55 * decay;
             }
+            if isz > 1.0 && shape == Shape::Minimal {
+                // no panel to sit on: each icon gets its own soft shadow
+                cv.soft_shadow(ix + isz * 0.08, iy + isz * 0.1, isz * 0.84, isz * 0.84, isz * 0.22, isz * 0.12, isz * 0.06, 0.35);
+            }
             if isz > 1.0 {
                 match &it.icon {
                     Some(img) => cv.image_fast(ix, iy, isz, isz, img, 1.0),
                     None => crate::art::draw_fallback(cv, ix, iy, isz, it),
                 }
             }
-            if self.look.indicators && it.running {
-                let a = if it.active { 0.95 } else { 0.7 };
-                cv.fill_circle(x + sz / 2.0, py + ph - geo.pad * 0.42, (s * 0.045).clamp(1.8, 2.8), fg.a(a));
+            if self.look.indicators && (it.running || it.pulse_left > 0.0) {
+                let a = if it.active { 0.98 } else { 0.78 };
+                let base = (s * 0.045).clamp(1.8, 2.8);
+                let (cx, cy) = (x + sz / 2.0, py + ph - geo.pad * 0.42);
+                let _ = fg;
+                if it.pulse_left > 0.0 {
+                    // indigo pulse: the dot breathes and a soft halo fades out
+                    let t = 1.0 - it.pulse_left / PULSE_TIME;
+                    let w = (t * std::f32::consts::PI * 3.0).sin().abs();
+                    cv.fill_circle(cx, cy, base * (2.6 + 1.6 * w), self.look.indicator.a(0.22 * (1.0 - t)));
+                    cv.fill_circle(cx, cy, base * (1.0 + 0.45 * w), self.look.indicator.a(a));
+                } else if it.active {
+                    // the frontmost app: a short indigo bar instead of a dot
+                    cv.fill_rrect(cx - base * 2.4, cy - base * 0.6, base * 4.8, base * 1.2, base * 0.6, self.look.indicator.a(a));
+                } else {
+                    cv.fill_circle(cx, cy, base, self.look.indicator.a(a));
+                }
             }
         }
         // label above the hovered icon
@@ -758,7 +865,7 @@ pub fn draw_menu(cv: &mut Canvas, items: &[MenuItem], hover: Option<usize>, styl
             if it.checked {
                 let cx = x + 15.0;
                 let cy = ry + rh / 2.0;
-                hyalo_ui::icons::draw(cv, hyalo_ui::icons::Icon::Check, cx - 6.0, cy - 6.0, 12.0, if hov { Col::white(1.0) } else { accent });
+                danger_ui::icons::draw(cv, danger_ui::icons::Icon::Check, cx - 6.0, cy - 6.0, 12.0, if hov { Col::white(1.0) } else { accent });
             }
         }
         ry += rh;
@@ -790,6 +897,34 @@ mod tests {
             }
         }
         panic!("dock never settled");
+    }
+
+    #[test]
+    fn reorder_slides_and_pulse_settles() {
+        let mut d = dock(4);
+        settle(&mut d);
+        let before: Vec<f32> = d.geometry().xs.iter().map(|v| v.0).collect();
+        let old = d.positions();
+        let mut items: Vec<Item> = d.items.drain(..).collect();
+        items.swap(0, 3);
+        d.set_items(items, 4, &old);
+        // right after the swap the moved icons are still drawn where they were
+        let now: Vec<f32> = d.geometry().xs.iter().map(|v| v.0).collect();
+        assert!((now[0] - before[3]).abs() < 0.6, "{now:?} vs {before:?}");
+        d.start_pulse(1);
+        assert!(d.is_animating_item(1));
+        settle(&mut d);
+        let after: Vec<f32> = d.geometry().xs.iter().map(|v| v.0).collect();
+        assert!((after[0] - before[0]).abs() < 0.6);
+        assert!(!d.is_animating_item(0) && !d.is_animating_item(1));
+    }
+
+    #[test]
+    fn bar_preset_sits_on_the_edge() {
+        let mut d = dock(3);
+        d.look.shape = Shape::Bar;
+        let (_, py, _, ph) = d.geometry().panel;
+        assert!((py + ph - d.wh).abs() < 0.01);
     }
 
     #[test]

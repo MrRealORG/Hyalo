@@ -34,6 +34,7 @@ jobs:
             . -> target
             widgets -> target
           shared-key: suite
+          cache-on-failure: true
 
       - name: Glass DLL (CMake + MSVC)
         run: |
@@ -84,6 +85,7 @@ jobs:
         with:
           workspaces: apps/files -> target
           shared-key: files
+          cache-on-failure: true
 
       - name: Build (profile ci = release without LTO)
         run: cargo build --profile ci -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
